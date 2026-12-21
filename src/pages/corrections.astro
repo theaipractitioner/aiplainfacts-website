@@ -1,0 +1,26 @@
+---
+import Base from '../layouts/Base.astro';
+import { publishedStories, formatIct, storyUrl } from '../lib/stories.mjs';
+const items = publishedStories()
+  .filter((s) => s.correction || s.withdrawn)
+  .map((s) => ({ s, when: s.withdrawn || s.updated }))
+  .sort((a, b) => (a.when < b.when ? 1 : -1));
+---
+<Base title="Corrections" description="Every correction and withdrawal made by AI Plain Facts, newest first." path="/corrections/">
+  <h1>Corrections</h1>
+  <p>When a story is changed or withdrawn, it is listed here with what was wrong and what changed.</p>
+  {items.length === 0 ? (
+    <p>No corrections or withdrawals so far.</p>
+  ) : (
+    <ul class="story-list">
+      {items.map(({ s, when }) => (
+        <li>
+          <a href={storyUrl(s.slug)}>{s.headline}</a>
+          <p class="meta"><time datetime={when}>{formatIct(when)}</time> · {s.withdrawn ? 'Withdrawn' : 'Corrected'}</p>
+          {s.correction && <p>{s.correction}</p>}
+          {s.withdrawn && <p>{s.withdrawn_reason}</p>}
+        </li>
+      ))}
+    </ul>
+  )}
+</Base>

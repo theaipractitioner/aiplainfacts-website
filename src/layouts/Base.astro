@@ -1,0 +1,48 @@
+---
+import '../styles/tokens.css';
+import '../styles/global.css';
+import { SITE, INDEXABLE } from '../lib/site.mjs';
+const { title, description, path = '/', noindex = false, jsonLd = null, isStory = false } = Astro.props;
+const fullTitle = `${title} · ${SITE.name}`;
+const canonical = `${SITE.url}${path}`;
+const robots = noindex || !INDEXABLE ? 'noindex, nofollow' : null;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {robots && <meta name="robots" content={robots} />}
+    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />}
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the content</a>
+    <header class="site">
+      <div class="wrap">
+        <a class="wordmark" href="/">{SITE.name}</a>
+        <nav class="main" aria-label="Main">
+          <ul>
+            <li><a href="/archive/">Archive</a></li>
+            <li><a href="/about/">About</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+    <main id="main"><div class="wrap"><slot /></div></main>
+    <footer class="site">
+      <div class="wrap">
+        <ul>
+          <li><a href="/about/">About</a></li>
+          <li><a href="/corrections/">Corrections</a></li>
+          <li><a href="/contact/">Contact</a></li>
+          <li><a href="/privacy/">Privacy</a></li>
+        </ul>
+        <p>Brought to you by <a href={SITE.publisherUrl}>{SITE.publisherName}</a></p>
+        <p>Stories are prepared with the help of AI tools and approved by Tim Parkin before publication. <a href="/about/">How we work</a></p>
+      </div>
+    </footer>
+  </body>
+</html>
