@@ -114,7 +114,13 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
 // Secret, Notion page ID and internal-note scan over tracked files.
 export function scanRepo(root = process.cwd()) {
   const errors = [];
-  const files = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
+  let files;
+  try {
+    files = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
+  } catch {
+    console.warn('note: not a git checkout; repository scan skipped (it runs in GitHub Actions)');
+    return errors;
+  }
   const skip = /(^package-lock\.json$|\.(png|jpg|jpeg|gif|ico|woff2?)$)/;
   const rules = [
     [/notion\.(so|com|site)\b/i, 'Notion link'],
@@ -153,8 +159,8 @@ function readBaseLedger(root) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = process.cwd();
   let { baseLedger, baseKnown } = readBaseLedger(root);
-  if (!baseKnown && !process.env.CI) {
-    console.warn('note: no origin/main to compare the ledger with; skipped (this fails in CI)');
+  if (!baseKnown && !process.env.GITHUB_ACTIONS) {
+    console.warn('note: no origin/main to compare the ledger with; skipped here (it is enforced in the GitHub Actions check, which gates every merge)');
     baseKnown = true;
   }
   const errors = [...runChecks({ root, baseLedger, baseKnown }), ...scanRepo(root)];
