@@ -1,0 +1,12 @@
+/* Brand tokens: the only place colour and type values live (spec 1.4). */
+:root {
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-size: 1.125rem;
+  --color-text: #000000;
+  --color-bg: #ffffff;
+  --color-muted: #4a4a4a;   /* 8.9:1 on white */
+  --color-link: #0b4fb3;    /* 7.9:1 on white */
+  --color-rule: #d0d0d0;
+  --color-focus: #b34700;
+  --measure: 42rem;
+}

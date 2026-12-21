@@ -1,0 +1,32 @@
+---
+import Base from '../layouts/Base.astro';
+import { publishedStories, formatIct, monthLabel, storyUrl } from '../lib/stories.mjs';
+const all = publishedStories();
+const groups = [];
+for (const s of all) {
+  const label = monthLabel(s.published);
+  let g = groups.find((x) => x.label === label);
+  if (!g) { g = { label, items: [] }; groups.push(g); }
+  g.items.push(s);
+}
+---
+<Base title="Archive" description="Every story published by AI Plain Facts, newest first, grouped by month." path="/archive/">
+  <h1>Archive</h1>
+  {all.length === 0 ? (
+    <p>No stories have been published yet.</p>
+  ) : (
+    groups.map((g) => (
+      <section>
+        <h2>{g.label}</h2>
+        <ul class="story-list">
+          {g.items.map((s) => (
+            <li>
+              <a href={storyUrl(s.slug)}>{s.headline}</a>{s.withdrawn && <strong> (Withdrawn)</strong>}
+              <p class="meta"><time datetime={s.published}>{formatIct(s.published)}</time> · Where: {s.where}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  )}
+</Base>

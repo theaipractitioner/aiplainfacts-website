@@ -1,0 +1,23 @@
+{
+  "name": "aiplainfacts-website",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "node scripts/check-stories.mjs && astro build && node scripts/check-dist.mjs",
+    "check": "node scripts/check-stories.mjs",
+    "test:checks": "node --test tests/*.test.mjs",
+    "convert": "node scripts/convert-docx.mjs"
+  },
+  "dependencies": {
+    "astro": "^7.4.1",
+    "mammoth": "^1.13.1",
+    "marked": "^18.4.2",
+    "turndown": "^7.2.5",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  }
+}

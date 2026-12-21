@@ -1,0 +1,24 @@
+---
+import Base from '../layouts/Base.astro';
+import { SITE } from '../lib/site.mjs';
+import { publishedStories, formatIct, storyUrl } from '../lib/stories.mjs';
+const latest = publishedStories().filter((s) => !s.withdrawn).slice(0, 20);
+---
+<Base title="Home" description={SITE.tagline} path="/">
+  <h1>{SITE.name}</h1>
+  <p>{SITE.tagline}</p>
+  <h2>Latest stories</h2>
+  {latest.length === 0 ? (
+    <p>No stories have been published yet.</p>
+  ) : (
+    <ul class="story-list">
+      {latest.map((s) => (
+        <li>
+          <a href={storyUrl(s.slug)}>{s.headline}</a>
+          <p class="meta"><time datetime={s.published}>{formatIct(s.published)}</time> · Where: {s.where}</p>
+        </li>
+      ))}
+    </ul>
+  )}
+  <p><a href="/archive/">See every story in the archive</a></p>
+</Base>

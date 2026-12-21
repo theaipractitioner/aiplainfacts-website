@@ -1,0 +1,26 @@
+---
+import Base from '../layouts/Base.astro';
+import { SITE, AI_USE_STATEMENT } from '../lib/site.mjs';
+---
+<Base title="About and how we work" description="Who publishes AI Plain Facts, how stories are chosen, sourced, checked and approved, and how corrections work." path="/about/">
+  <h1>About and how we work</h1>
+  <p>{SITE.name} reports AI news in plain language. We explain the news; we do not have an opinion.</p>
+
+  <h2>Who publishes this site</h2>
+  <p>{SITE.name} is published by <a href={SITE.publisherUrl}>{SITE.publisherName}</a>, which is {SITE.publisherLegal}, in {SITE.country}. Stories carry the byline "{SITE.name}". No individual is named as the author.</p>
+
+  <h2>How we use AI</h2>
+  <p>{AI_USE_STATEMENT}</p>
+
+  <h2>How stories are chosen, sourced, checked and approved</h2>
+  <ul>
+    <li>Each story is about something that has happened, and says who said it.</li>
+    <li>Every claim has a named source with a link, shown at the end of the story.</li>
+    <li>The story is checked against those sources before it is considered for publication.</li>
+    <li>Tim Parkin approves the exact version that is published. Nothing is published without that approval.</li>
+    <li>The date shown is when the story went live. If a story is changed later, the page shows an updated date.</li>
+  </ul>
+
+  <h2>Corrections</h2>
+  <p>If a story is wrong, we correct it and say so on the story and on the <a href="/corrections/">Corrections</a> page. If a story has to be taken down, it is replaced by a notice that says why, and it is listed on the same page. To report an error, see <a href="/contact/">Contact</a>.</p>
+</Base>

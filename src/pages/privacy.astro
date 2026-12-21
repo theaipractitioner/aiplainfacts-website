@@ -1,0 +1,19 @@
+---
+import Base from '../layouts/Base.astro';
+import { SITE } from '../lib/site.mjs';
+---
+<Base title="Privacy" description="What this site collects about its visitors, who is responsible, and how to contact them." path="/privacy/">
+  <h1>Privacy</h1>
+  <p>This site has no accounts, no forms, no comments and no advertising.</p>
+
+  <h2>What is collected</h2>
+  <p>We use Cloudflare Web Analytics to count visits and see which pages are read. Cloudflare describes it as privacy-first. It sets no cookies and stores nothing in your browser. It does not follow you across other sites.</p>
+  <p>The site is delivered by Cloudflare, so Cloudflare handles ordinary technical request data, such as your IP address, when your device asks for a page.</p>
+  <p>If you email us, we keep your message and address so that we can reply and, if needed, correct a story.</p>
+
+  <h2>Who is responsible</h2>
+  <p>{SITE.publisherLegal}, {SITE.country}.</p>
+
+  <h2>Contact</h2>
+  <p>Questions about privacy: <a href={`mailto:${SITE.contactEmail}`}>{SITE.contactEmail}</a>.</p>
+</Base>
