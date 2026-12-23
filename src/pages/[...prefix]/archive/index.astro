@@ -1,0 +1,26 @@
+---
+import Base from '../../../layouts/Base.astro';
+import { language, languagePaths, strings, dayUrl, formatDate, monthLabel, plural } from '../../../lib/i18n.mjs';
+import { publishedStories, byDay } from '../../../lib/stories.mjs';
+export const getStaticPaths = languagePaths;
+const { code } = Astro.props;
+const t = strings(code);
+const { lang } = language(code);
+const months = Object.values(Object.groupBy(byDay(publishedStories(code)), (d) => d.day.slice(0, 7)));
+---
+<Base code={code} title={t.archive_title} description={t.archive_description} path="/archive/" current="archive">
+  <div class="page">
+    <h1>{t.archive_title}</h1>
+    {months.length === 0 && <p>{t.archive_empty}</p>}
+    {months.map((days) => (
+      <section>
+        <h2 class="month">{monthLabel(t, days[0].day)}</h2>
+        <ul class="rows">
+          {days.map(({ day, items }) => (
+            <li class="row"><h3><a href={dayUrl(code, day)}>{formatDate(t, lang, day)}</a></h3><p class="meta">{plural(t, lang, items.length)}</p></li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+</Base>

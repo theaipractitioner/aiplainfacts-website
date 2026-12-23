@@ -1,12 +1,15 @@
 {
   "name": "aiplainfacts-website",
-  "version": "0.1.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "node scripts/check-stories.mjs && astro build && node scripts/check-dist.mjs",
-    "check": "node scripts/check-stories.mjs",
+    "build": "node scripts/check-brand.mjs && node scripts/check-stories.mjs && astro build && node scripts/check-dist.mjs",
+    "build:fixture": "node scripts/make-fixture.mjs && AIPF_DATA_DIR=.fixture npm run build",
+    "check": "node scripts/check-brand.mjs && node scripts/check-stories.mjs",
+    "check:published": "node scripts/check-published.mjs",
+    "stamp": "node scripts/check-published.mjs --stamp",
     "test:checks": "node --test tests/*.test.mjs",
     "convert": "node scripts/convert-docx.mjs"
   },
@@ -19,5 +22,8 @@
   },
   "devDependencies": {
     "wrangler": "^4.176.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

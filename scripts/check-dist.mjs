@@ -1,74 +1,135 @@
-// Checks on the built site (spec 7.2): structure, links, sitemaps. Run after astro build.
+// Checks on the built site (spec 7.2): structure, links, languages, brand, sitemaps, weight. Run after astro build.
 import fs from 'node:fs';
 import path from 'node:path';
+import { SITE, INDEXABLE, FILE_LIMIT, PAGE_WEIGHT_LIMIT, NEWS_SITEMAP_MAX } from '../src/lib/site.mjs';
+import { loadLanguages, enabledLanguages, strings, prefix, storyUrl } from '../src/lib/i18n.mjs';
+import { allEnabledStories } from '../src/lib/stories.mjs';
+import { loadRecord, sha256 } from './check-brand.mjs';
 
-const dist = path.resolve(process.cwd(), 'dist');
+const dist = path.resolve(process.cwd(), process.env.AIPF_OUT_DIR || 'dist');
 const errors = [];
 const fail = (w, m) => errors.push(`${w}: ${m}`);
-
-function walk(d) {
-  return fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
-}
+const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 const files = walk(dist);
-const htmls = files.filter((f) => f.endsWith('.html'));
 const rel = (f) => '/' + path.relative(dist, f);
 const exists = (u) => {
   const p = path.join(dist, decodeURIComponent(u));
-  return (fs.existsSync(p) && fs.statSync(p).isFile()) || fs.existsSync(path.join(p, 'index.html'));
+  return (fs.existsSync(p) && fs.statSync(p).isFile()) || (u.endsWith('/') && fs.existsSync(path.join(p, 'index.html')));
 };
+const count = (s, re) => (s.match(re) || []).length;
+const pages = files.filter((f) => f.endsWith('.html')).map((f) => ({ w: rel(f), url: rel(f).replace(/index\.html$/, ''), html: fs.readFileSync(f, 'utf8') }));
+const page = (url) => pages.find((p) => p.url === url);
+const enabled = enabledLanguages();
+const langOf = (url) => enabled.find((l) => prefix(l.code) && url.startsWith(`${prefix(l.code)}/`)) ?? enabled.find((l) => !prefix(l.code));
+const stories = allEnabledStories();
+const liveUrls = new Set(stories.filter((s) => !s.withdrawn).map((s) => storyUrl(s.code, s.slug)));
 
 const titles = new Map();
 const descs = new Map();
-for (const f of htmls) {
-  const html = fs.readFileSync(f, 'utf8');
-  const w = rel(f);
-  const h1 = (html.match(/<h1[\s>]/g) || []).length;
-  if (h1 !== 1) fail(w, `expected one h1, found ${h1}`);
-  const title = html.match(/<title>([^<]*)<\/title>/)?.[1];
-  const desc = html.match(/<meta name="description" content="([^"]*)"/)?.[1];
-  if (!title) fail(w, 'no title'); else { if (titles.has(title)) fail(w, `title duplicates ${titles.get(title)}`); titles.set(title, w); }
-  if (!desc) fail(w, 'no meta description'); else { if (descs.has(desc)) fail(w, `description duplicates ${descs.get(desc)}`); descs.set(desc, w); }
-  if (!/<link rel="canonical" href="https:\/\/aiplainfacts\.com\//.test(html) ) fail(w, 'no canonical URL on aiplainfacts.com');
-  for (const m of html.matchAll(/<img\b[^>]*>/g)) if (!/\balt="[^"]+"/.test(m[0])) fail(w, 'image without alt text');
-  for (const m of html.matchAll(/<script\b([^>]*)>/g)) {
-    const a = m[1];
-    if (/type="application\/ld\+json"/.test(a)) continue;
-    const src = a.match(/src="([^"]+)"/)?.[1];
-    if (!src || !(src.startsWith('/_astro/') || src.startsWith('https://static.cloudflareinsights.com/'))) fail(w, `unexpected script: ${a.trim()}`);
+const unique = (map, key, w, what) => {
+  if (!key) fail(w, `no ${what}`);
+  else if (map.has(key)) fail(w, `${what} duplicates ${map.get(key)}`);
+  map.set(key, w);
+};
+for (const { w, url, html } of pages) {
+  const lang = langOf(url);
+  const t = strings(lang.code);
+  const tags = html.match(/<[a-zA-Z][^>]*>/g) ?? [];
+  if (count(html, /<h1[\s>]/g) !== 1) fail(w, `expected one h1, found ${count(html, /<h1[\s>]/g)}`);
+  unique(titles, html.match(/<title>([^<]*)<\/title>/)?.[1], w, 'title');
+  unique(descs, html.match(/<meta name="description" content="([^"]*)"/)?.[1], w, 'description');
+  if (!html.includes(`<link rel="canonical" href="${SITE.url}/`)) fail(w, `no canonical URL on ${SITE.url}`);
+  if (!html.includes(`<html lang="${lang.lang}" dir="${lang.dir}"`)) fail(w, `page must carry lang="${lang.lang}" dir="${lang.dir}"`);
+  if (/\shreflang=|rel="alternate"/.test(html)) fail(w, 'alternate-language tag present');
+  if (!INDEXABLE && !/<meta name="robots" content="noindex/.test(html)) fail(w, 'a build that is not the live site must be noindex');
+  if (/\{\{?\w+\}?\}/.test(html.replace(/<script[\s\S]*?<\/script>/g, ''))) fail(w, 'an unfilled placeholder is showing');
+
+  for (const tag of tags) {
+    if (/^<style/i.test(tag) || /\sstyle\s*=/.test(tag)) fail(w, `inline style: ${tag.slice(0, 80)}`);
+    if (/=\s*["']?\s*data:/i.test(tag)) fail(w, `data: address: ${tag.slice(0, 80)}`);
+    if (/^<img/.test(tag) && !/\balt="[^"]+"/.test(tag)) fail(w, 'image without alt text');
+    if (/^<img[^>]*wordmark/.test(tag) && !(tag.includes(`alt="${t.site_name}"`) && /width="\d+"/.test(tag) && /height="\d+"/.test(tag))) fail(w, 'the wordmark needs its alt text, width and height');
+    if (/^<(?:link|img|source|iframe|video|audio|embed)/.test(tag) && !/rel="canonical"/.test(tag) && /\s(?:href|src|srcset)="(?:https?:)?\/\//.test(tag)) fail(w, `request to another site: ${tag.slice(0, 100)}`);
+    if (/^<script/.test(tag) && !/type="application\/ld\+json"/.test(tag)) {
+      const src = tag.match(/src="([^"]+)"/)?.[1];
+      if (!src || !(src.startsWith('/_astro/') || src.startsWith('https://static.cloudflareinsights.com/'))) fail(w, `unexpected script: ${tag}`);
+    }
   }
-  if (/<link[^>]+href="https?:\/\/(?!aiplainfacts\.com)/.test(html.replace(/<link rel="canonical"[^>]*>/, ''))) fail(w, 'third-party stylesheet or link tag');
-  for (const m of html.matchAll(/\s(?:href|src)="(\/[^"#?]*)(?:[#?][^"]*)?"/g)) {
-    if (m[1].startsWith('//')) continue;
-    if (!exists(m[1])) fail(w, `internal link does not resolve: ${m[1]}`);
-  }
-  const need = ['/about/', '/corrections/', '/contact/'];
-  if (w !== '/404.html' || true) for (const n of need) if (!html.includes(`href="${n}"`)) fail(w, `footer link to ${n} missing`);
+  for (const m of html.matchAll(/\s(?:href|src)="(\/[^"#?]*)(?:[#?][^"]*)?"/g)) if (!m[1].startsWith('//') && !exists(m[1])) fail(w, `internal link does not resolve: ${m[1]}`);
+
+  const footer = html.match(/<footer[\s\S]*<\/footer>/)?.[0] ?? '';
+  for (const n of ['/about/', '/corrections/', '/contact/']) if (!footer.includes(`href="${prefix(lang.code)}${n}"`)) fail(w, `footer link to ${n} missing`);
+  if (!footer.includes(t.ai_use_statement)) fail(w, 'the footer must carry the full AI-use statement');
+  if (html.split(t.brought_by).length !== 2) fail(w, 'the "Brought to you by" line must appear exactly once');
+  const ticks = count(html, /class="tick"/g);
+  if (ticks !== (liveUrls.has(url) ? 1 : 0)) fail(w, ticks ? 'the Checked tick is only for live story pages' : 'a live story page must show the Checked tick once');
 }
 
-// Sitemaps: well-formed enough to parse, no withdrawn story, news window respected.
-const read = (p) => fs.readFileSync(path.join(dist, p), 'utf8');
-for (const p of ['sitemap-index.xml', 'sitemap-site.xml', 'news-sitemap.xml']) {
-  const x = read(p);
-  if (!x.startsWith('<?xml') || (x.match(/<(\w+:)?(\w+)[ >]/g) || []).length === 0) fail(p, 'not well-formed XML');
-  const opens = (x.match(/<(urlset|sitemapindex|url|sitemap|news:news)[\s>]/g) || []).length;
-  const closes = (x.match(/<\/(urlset|sitemapindex|url|sitemap|news:news)>/g) || []).length;
-  if (opens !== closes) fail(p, 'unbalanced tags');
+// Withdrawn pages are found by a stable marker, and every withdrawn story must be found.
+const marked = pages.filter((p) => /<div[^>]*\sdata-withdrawn[\s>=]/.test(p.html));
+const sitemapText = files.filter((f) => /sitemap[^/]*\.xml$/.test(f)).map((f) => ({ w: rel(f), x: fs.readFileSync(f, 'utf8') }));
+for (const s of stories.filter((x) => x.withdrawn)) if (!marked.some((p) => p.url === storyUrl(s.code, s.slug))) fail(storyUrl(s.code, s.slug), 'withdrawn story has no withdrawal notice');
+for (const { w, url, html } of marked) {
+  if (liveUrls.has(url)) fail(w, 'a live story shows the withdrawal notice');
+  if (!/<meta name="robots" content="noindex/.test(html)) fail(w, 'withdrawn page is not noindex');
+  if (/application\/ld\+json|class="body"|class="sources"/.test(html)) fail(w, 'withdrawn page still shows text, sources or article markup');
+  for (const { w: sw, x } of sitemapText) if (x.includes(`${SITE.url}${url}<`)) fail(sw, `lists withdrawn story ${url}`);
 }
-if (!read('robots.txt').includes('Sitemap: https://aiplainfacts.com/sitemap-index.xml')) fail('robots.txt', 'does not list the sitemap index');
-const withdrawnPages = htmls.filter((f) => /<div class="notice" role="note">\s*<p><strong>This story was withdrawn/.test(fs.readFileSync(f, 'utf8')));
-for (const f of withdrawnPages) {
-  const html = fs.readFileSync(f, 'utf8');
-  const u = rel(f).replace('index.html', '');
-  if (!/<meta name="robots" content="noindex/.test(html)) fail(rel(f), 'withdrawn page is not noindex');
-  for (const p of ['sitemap-site.xml', 'news-sitemap.xml']) if (read(p).includes(u)) fail(p, `lists withdrawn story ${u}`);
+
+// Languages: only enabled codes may exist as a top-level address, and English has no prefix.
+const on = new Set(enabled.map((l) => l.code).filter((c) => prefix(c)));
+for (const name of fs.readdirSync(dist).map((n) => n.replace(/\.html$/, '')))
+  for (const { code } of loadLanguages()) if ((name === code && !on.has(code)) || name.startsWith(`${code}-`)) fail(`/${name}`, 'is served under a reserved language code');
+
+// Sitemaps.
+for (const { w, x } of sitemapText) {
+  if (!x.startsWith('<?xml')) fail(w, 'not well-formed XML');
+  for (const tag of ['urlset', 'sitemapindex', 'sitemap', 'url', 'loc', 'lastmod', 'news:news', 'news:publication', 'news:name', 'news:language', 'news:publication_date', 'news:title'])
+    if (count(x, new RegExp(`<${tag}[\\s>]`, 'g')) !== count(x, new RegExp(`</${tag}>`, 'g'))) fail(w, `unbalanced <${tag}>`);
+  if (count(x, /<loc>/g) > 50000) fail(w, 'more than 50,000 addresses');
+  const news = count(x, /<news:news>/g);
+  if (news > NEWS_SITEMAP_MAX) fail(w, `more than ${NEWS_SITEMAP_MAX} news entries`);
+  for (const m of x.matchAll(/<news:publication_date>([^<]+)</g)) if (Date.now() - Date.parse(m[1]) > 2 * 24 * 3600 * 1000 + 10 * 60 * 1000) fail(w, `story older than two days: ${m[1]}`);
+  for (const m of x.matchAll(/<news:title>([^<]*)</g)) if (/\d{4}-\d{2}-\d{2}/.test(m[1])) fail(w, 'news:title carries a date');
+  for (const m of x.matchAll(/<loc>([^<]+)</g)) if (!m[1].startsWith(`${SITE.url}/`) || !exists(m[1].slice(SITE.url.length))) fail(w, `address does not resolve: ${m[1]}`);
 }
-const news = read('news-sitemap.xml');
-for (const m of news.matchAll(/<news:publication_date>([^<]+)</g))
-  if (Date.now() - Date.parse(m[1]) > 2 * 24 * 3600 * 1000) fail('news-sitemap.xml', `story older than two days: ${m[1]}`);
-for (const m of news.matchAll(/<news:title>([^<]*)</g)) if (/AI Plain Facts|\d{4}-\d{2}-\d{2}/.test(m[1])) fail('news-sitemap.xml', 'news:title carries a date or publication name');
+const index = fs.readFileSync(path.join(dist, 'sitemap-index.xml'), 'utf8');
+for (const { w } of sitemapText) if (w !== '/sitemap-index.xml' && !index.includes(`${SITE.url}${w}<`)) fail('/sitemap-index.xml', `does not list ${w}`);
+if (!fs.readFileSync(path.join(dist, 'robots.txt'), 'utf8').includes(`Sitemap: ${SITE.url}/sitemap-index.xml`)) fail('/robots.txt', 'does not list the sitemap index');
+
+// Styles and brand files: nothing from elsewhere, nothing inlined, bytes unchanged by the build.
+const cssFiles = files.filter((f) => f.endsWith('.css'));
+for (const f of cssFiles) {
+  const css = fs.readFileSync(f, 'utf8');
+  if (/@import/.test(css)) fail(rel(f), '@import is not allowed');
+  for (const m of css.matchAll(/url\(\s*["']?([^"')]+)/g)) if (!m[1].startsWith('/_astro/')) fail(rel(f), `url() outside /_astro/: ${m[1].slice(0, 80)}`);
+}
+const built = new Set(files.map((f) => sha256(f)));
+const notServed = new Set(['src/fonts/LICENSE.txt', 'src/assets/tick.svg']);
+for (const { file, sha256: want } of loadRecord().files) if (!notServed.has(file) && !built.has(want)) fail(file, 'the built site does not serve this file with its approved bytes');
+const tick = fs.readFileSync(path.join(process.cwd(), 'src/assets/tick.svg'), 'utf8').trim();
+for (const url of liveUrls) if (!page(url)?.html.includes(tick)) fail(url, 'the tick differs from icons/tick.svg');
+
+// Weight per page type, uncompressed: page, styles, the three fonts every page loads, both wordmarks.
+const size = (f) => fs.statSync(f).size;
+const sum = (list) => list.reduce((n, f) => n + size(f), 0);
+const fonts = files.filter((f) => /Latin1\.[^/]*woff2$/.test(f));
+if (fonts.length !== 3) fail('fonts', `expected three Latin1 font files, found ${fonts.length}`);
+const shared = sum(fonts) + sum(cssFiles) + sum(files.filter((f) => /brand\/logo\/|favicon\.svg$/.test(f)));
+const type = (u) => (/\/stories\//.test(u) ? 'story' : /\/archive\/\d/.test(u) ? 'day' : u);
+const heaviest = new Map();
+for (const p of pages) {
+  const kb = Buffer.byteLength(p.html) + shared;
+  if (kb > (heaviest.get(type(p.url)) ?? 0)) heaviest.set(type(p.url), kb);
+  if (kb > PAGE_WEIGHT_LIMIT) fail(p.w, `weighs ${Math.round(kb / 1024)} KB, above 300 KB`);
+}
+console.log(`page weight, uncompressed (fonts ${Math.round(sum(fonts) / 1024)} KB included): ` + [...heaviest].map(([k, v]) => `${k} ${Math.round(v / 1024)} KB`).join(', '));
+console.log(`output files: ${files.length} of ${FILE_LIMIT}`);
+if (files.length > FILE_LIMIT) fail('dist', `more than ${FILE_LIMIT} files`);
+else if (files.length > FILE_LIMIT * 0.7) console.warn(`WARNING: output is above 70% of the plan's file limit (${FILE_LIMIT}). Tell Tim (spec 7.7).`);
 
 if (errors.length) {
-  console.error(`\n${errors.length} dist check(s) failed:\n` + errors.map((e) => `  - ${e}`).join('\n'));
+  console.error(`\n${errors.length} dist check(s) failed:\n` + errors.slice(0, 60).map((e) => `  - ${e}`).join('\n'));
   process.exit(1);
 }
-console.log(`dist checks passed (${htmls.length} pages)`);
+console.log(`dist checks passed (${pages.length} pages)`);

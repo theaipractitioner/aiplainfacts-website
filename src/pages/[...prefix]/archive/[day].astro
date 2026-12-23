@@ -1,0 +1,21 @@
+---
+import Base from '../../../layouts/Base.astro';
+import Row from '../../../components/Row.astro';
+import { language, languagePaths, strings, localUrl, formatDate, plural, fill } from '../../../lib/i18n.mjs';
+import { publishedStories, byDay } from '../../../lib/stories.mjs';
+export const getStaticPaths = () =>
+  languagePaths().flatMap(({ params, props }) => byDay(publishedStories(props.code)).map(({ day, items }) => ({ params: { ...params, day }, props: { ...props, items } })));
+const { code, items } = Astro.props;
+const { day } = Astro.params;
+const t = strings(code);
+const { lang } = language(code);
+const label = formatDate(t, lang, day);
+---
+<Base code={code} title={label} description={fill(t.day_description, { date: label })} path={`/archive/${day}/`} current="archive">
+  <div class="page">
+    <a class="crumb" href={localUrl(code, '/archive/')}>{t.archive_title}</a>
+    <h1>{label}</h1>
+    <p class="day-count">{plural(t, lang, items.length)}</p>
+    <ul class="rows ruled">{items.map((s) => <Row code={code} story={s} />)}</ul>
+  </div>
+</Base>

@@ -1,0 +1,15 @@
+[
+  {"code":"en","lang":"en-GB","name":"English (UK)","native_name":"English","dir":"ltr","script":"Latin","wave":"Core","enabled":true},
+  {"code":"fr","lang":"fr","name":"French","native_name":"Français","dir":"ltr","script":"Latin","wave":"1","enabled":false},
+  {"code":"de","lang":"de","name":"German","native_name":"Deutsch","dir":"ltr","script":"Latin","wave":"1","enabled":false},
+  {"code":"es","lang":"es","name":"Spanish","native_name":"Español","dir":"ltr","script":"Latin","wave":"1","enabled":false},
+  {"code":"it","lang":"it","name":"Italian","native_name":"Italiano","dir":"ltr","script":"Latin","wave":"1","enabled":false},
+  {"code":"pt","lang":"pt","name":"Portuguese","native_name":"Português","dir":"ltr","script":"Latin","wave":"1","enabled":false},
+  {"code":"id","lang":"id","name":"Bahasa Indonesia","native_name":"Bahasa Indonesia","dir":"ltr","script":"Latin","wave":"1","enabled":false},
+  {"code":"vi","lang":"vi","name":"Vietnamese","native_name":"Tiếng Việt","dir":"ltr","script":"Latin with tone marks","wave":"1","enabled":false},
+  {"code":"zh","lang":"zh-Hans","name":"Simplified Chinese","native_name":"简体中文","dir":"ltr","script":"Han","wave":"1","enabled":false},
+  {"code":"th","lang":"th","name":"Thai","native_name":"ไทย","dir":"ltr","script":"Thai","wave":"1","enabled":false},
+  {"code":"hi","lang":"hi","name":"Hindi","native_name":"हिन्दी","dir":"ltr","script":"Devanagari","wave":"1","enabled":false},
+  {"code":"km","lang":"km","name":"Khmer","native_name":"ខ្មែរ","dir":"ltr","script":"Khmer","wave":"Held","enabled":false},
+  {"code":"ja","lang":"ja","name":"Japanese","native_name":"日本語","dir":"ltr","script":"Japanese","wave":"Later","enabled":false}
+]

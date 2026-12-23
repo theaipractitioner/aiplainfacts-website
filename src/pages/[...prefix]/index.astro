@@ -1,0 +1,49 @@
+---
+import Base from '../../layouts/Base.astro';
+import Meta from '../../components/Meta.astro';
+import Row from '../../components/Row.astro';
+import { language, languagePaths, strings, localUrl, storyUrl, dayUrl, formatDate, fill } from '../../lib/i18n.mjs';
+import { publishedStories, frontPage, loadFrontPage, ictDay } from '../../lib/stories.mjs';
+import { loadPage } from '../../lib/pages.mjs';
+export const getStaticPaths = languagePaths;
+const { code } = Astro.props;
+const t = strings(code);
+const page = loadPage(code, 'home');
+const { lead, rest, latestDay } = frontPage(publishedStories(code), loadFrontPage());
+const seeAll = latestDay && (latestDay === ictDay(Date.now()) ? t.see_all_today : fill(t.see_all_of, { date: formatDate(t, language(code).lang, latestDay) }));
+---
+<Base code={code} title={page.title} description={page.description} path="/" front={true}>
+  <div class="home">
+    <p class="intro">{page.text}</p>
+    <div class="main">
+      {lead ? (
+        <>
+          <article class="lead">
+            <p class="label">{t.top_story}</p>
+            <h2><a href={storyUrl(code, lead.slug)}>{lead.headline}</a></h2>
+            <Meta code={code} story={lead} />
+          </article>
+          {rest.length > 0 && (
+            <>
+              <div class="list-head"><h2 class="label ink">{t.latest}</h2></div>
+              <ul class="rows">{rest.map((s) => <Row code={code} story={s} level="h3" />)}</ul>
+            </>
+          )}
+          <p class="btn-wrap"><a class="btn" href={dayUrl(code, latestDay)}>{seeAll}</a></p>
+        </>
+      ) : (
+        <div class="empty">
+          <h2>{t.empty_title}</h2>
+          <p>{t.empty_text}</p>
+          <p><a href={localUrl(code, '/about/')}>{t.how_we_work}</a></p>
+        </div>
+      )}
+    </div>
+    {lead && (
+      <ul class="links">
+        <li><a href={localUrl(code, '/archive/')}>{t.browse_archive}</a></li>
+        <li><a href={localUrl(code, '/about/')}>{t.how_we_work}</a></li>
+      </ul>
+    )}
+  </div>
+</Base>

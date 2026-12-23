@@ -19,5 +19,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: git fetch origin main:refs/remotes/origin/main || true
+      - name: Published time of newly added stories (pull requests only)
+        if: github.event_name == 'pull_request'
+        run: npm run check:published
       - run: npm run test:checks
       - run: npm run build

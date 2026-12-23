@@ -1,8 +1,12 @@
 {
   "name": "aiplainfacts-website",
   "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
   "assets": {
     "directory": "./dist",
+    // Every address ends in a slash; unknown addresses return the 404 page with status 404 (spec 3.7).
+    "html_handling": "force-trailing-slash",
     "not_found_handling": "404-page"
   }
 }

@@ -1,0 +1,16 @@
+# Rebuilds the live site just after midnight ICT so "See all today" and the news sitemap stay right (spec 5.8).
+# Does nothing until the deploy hook address is saved as the repository secret CLOUDFLARE_DEPLOY_HOOK.
+name: midnight rebuild
+on:
+  schedule:
+    - cron: '7 17 * * *' # 00:07 ICT
+  workflow_dispatch:
+permissions: {}
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    env:
+      HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK }}
+    steps:
+      - if: env.HOOK != ''
+        run: curl --fail --silent --show-error --output /dev/null --request POST "$HOOK"

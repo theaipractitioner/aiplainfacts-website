@@ -1,0 +1,7 @@
+---
+import Meta from './Meta.astro';
+import { strings, storyUrl } from '../lib/i18n.mjs';
+const { code, story: s, level: Level = 'h2' } = Astro.props;
+const t = strings(code);
+---
+<li class="row"><Level><a href={storyUrl(code, s.slug)}>{s.headline}</a>{s.withdrawn && <span class="tag">{t.withdrawn}</span>}</Level><Meta code={code} story={s} /></li>

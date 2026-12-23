@@ -7,15 +7,19 @@
 // heading called "Sources" starts a list of "Publisher: Title (source date)" items, each a link.
 // Run it on the first real approved DOCX and adjust only the parser if the layout differs.
 //
+// Writes content/stories/<lang>/YYYY-MM-DD-slug.md and ledger/<lang>/<slug>.json (first entry, New).
+// Corrections and withdrawals are made by hand from the new approved version (5.4, 5.5).
+//
 // Usage: node scripts/convert-docx.mjs <approved.docx> --release NRL-n --fingerprint <sha256>
 //          --version "<Version Name>" --decided-at <ISO+07:00> --where "<place or places>"
-//          [--description "<only if the approved version supplies one>"]
+//          [--lang en] [--description "<only if the approved version supplies one>"]
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import mammoth from 'mammoth';
 import TurndownService from 'turndown';
 import { contentHash } from '../src/lib/stories.mjs';
+import { DEFAULT_LANG, dataRoot, enabledLanguages } from '../src/lib/i18n.mjs';
 
 const args = process.argv.slice(2);
 const file = args[0];
@@ -24,6 +28,9 @@ const hold = (why) => { console.error(`HELD: ${why}. Nothing written. Tell Wile 
 
 if (!file || !fs.existsSync(file)) hold('approved DOCX not found');
 for (const k of ['release', 'fingerprint', 'version', 'decided-at', 'where']) if (!opt(k)) hold(`missing --${k}`);
+
+const lang = opt('lang') ?? DEFAULT_LANG;
+if (!enabledLanguages().some((l) => l.code === lang)) hold(`the language ${lang} is not switched on`);
 
 const buf = fs.readFileSync(file);
 const docxSha = crypto.createHash('sha256').update(buf).digest('hex');
@@ -51,7 +58,10 @@ for (const li of srcHtml.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)) {
 if (!sources.length) hold('no sources in the approved DOCX');
 
 const td = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-' });
-const body = td.turndown(bodyHtml).trim() + '\n';
+// Sub-headings start at level 2, below the headline; their words are untouched.
+const levels = [...bodyHtml.matchAll(/<h([1-6])/g)].map((m) => Number(m[1]));
+const shift = levels.length ? 2 - Math.min(...levels) : 0;
+const body = td.turndown(bodyHtml.replace(/<(\/?)h([1-6])/g, (m, slash, n) => `<${slash}h${Math.min(Number(n) + shift, 6)}`)).trim() + '\n';
 const description = opt('description') || (body.replace(/^#+\s.*$/gm, '').trim().match(/^[\s\S]*?[.!?](?=\s|$)/)?.[0] ?? '').replace(/\s+/g, ' ').trim();
 if (!description) hold('no description and no first sentence');
 
@@ -60,22 +70,23 @@ const now = new Date();
 const published = new Date(now.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 19) + '+07:00';
 const q = (s) => JSON.stringify(s);
 const text = [
-  '---', `slug: ${slug}`, `headline: ${q(headline)}`, `published: ${q(published)}`, `where: ${q(opt('where'))}`,
+  '---', `lang: ${lang}`, `slug: ${slug}`, `headline: ${q(headline)}`, `published: ${q(published)}`, `where: ${q(opt('where'))}`,
   `description: ${q(description)}`, `approval: ${q(opt('release'))}`, `version: ${q(opt('version'))}`, 'sources:',
   ...sources.flatMap((s) => [`  - publisher: ${q(s.publisher)}`, `    title: ${q(s.title)}`, `    url: ${q(s.url)}`, `    date: ${q(s.date)}`]),
   '---', body,
 ].join('\n');
 
-const root = process.cwd();
-const out = path.join(root, 'content/stories', `${published.slice(0, 10)}-${slug}.md`);
-if (fs.existsSync(out)) hold('a story file with that name exists');
-const ledgerFile = path.join(root, 'approvals.json');
-const ledger = JSON.parse(fs.readFileSync(ledgerFile, 'utf8'));
-if (ledger.some((e) => e.slug === slug)) hold('that slug already has a ledger entry (corrections are made by hand, 5.4)');
+const root = dataRoot();
+const storyDir = path.join(root, 'content/stories', lang);
+const ledgerDir = path.join(root, 'ledger', lang);
+fs.mkdirSync(storyDir, { recursive: true });
+fs.mkdirSync(ledgerDir, { recursive: true });
+const ledgerFile = path.join(ledgerDir, `${slug}.json`);
+if (fs.existsSync(ledgerFile) || fs.readdirSync(storyDir).some((f) => f.slice(11) === `${slug}.md`)) hold('that slug is already used; a slug is never reused');
+const out = path.join(storyDir, `${published.slice(0, 10)}-${slug}.md`);
 fs.writeFileSync(out, text);
-ledger.push({
-  slug, release_id: opt('release'), approved_fingerprint: opt('fingerprint'), approved_docx_sha256: docxSha,
+fs.writeFileSync(ledgerFile, JSON.stringify([{
+  lang, slug, seq: 1, release_id: opt('release'), approved_fingerprint: opt('fingerprint'), approved_docx_sha256: docxSha,
   content_sha256: contentHash(text), decided_at: opt('decided-at'), publisher: 'Claude Code', kind: 'New',
-});
-fs.writeFileSync(ledgerFile, JSON.stringify(ledger, null, 2) + '\n');
-console.log(`wrote ${path.relative(root, out)} and a ledger entry. Check, then set published in the last commit before merge.`);
+}], null, 2) + '\n');
+console.log(`wrote ${path.relative(root, out)} and ${path.relative(root, ledgerFile)}. Check, then set published in the last commit before merge (npm run stamp).`);
