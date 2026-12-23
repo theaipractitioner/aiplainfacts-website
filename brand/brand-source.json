@@ -1,0 +1,89 @@
+{
+  "book": "AI Plain Facts Brand Book",
+  "version": "v1.3",
+  "status": "APPROVED",
+  "approved_by": "Tim Parkin",
+  "approved_at": "2026-12-23T12:16:00+07:00",
+  "path": "Cowork OS/Marketing/News Publications Brand/AI_Plain_Facts_Brand_Book_v1.3_APPROVED.docx",
+  "sha256": "fd732492e7cc3b8562baeb9ea2652c4e3993c9585d72c8d5b68da6da6f2715c7",
+  "artwork_path": "Cowork OS/Marketing/News Publications Brand/AI_Plain_Facts_Brand_Book_v1.3_APPROVED_artwork/",
+  "artwork_list": "brand/SHA256SUMS.txt",
+  "artwork_list_sha256": "2166d72d7f765f2cd4dc60a838685704af214a67d0dd3ff9862a59b1e2ba0ece",
+  "files": [
+    {
+      "source": "fonts/IBMPlexMono-Medium-Latin1.woff2",
+      "file": "src/fonts/IBMPlexMono-Medium-Latin1.woff2",
+      "sha256": "41201b658a328b9d00368215c2f1102770f80b15952ab82631e4006255e6365d"
+    },
+    {
+      "source": "fonts/IBMPlexSans-Regular-Latin1.woff2",
+      "file": "src/fonts/IBMPlexSans-Regular-Latin1.woff2",
+      "sha256": "bdb53f2af84b15e0a742428f5e199dacc3e6fd60776f0aebd9f700e2c97c960f"
+    },
+    {
+      "source": "fonts/IBMPlexSans-Regular-Latin2.woff2",
+      "file": "src/fonts/IBMPlexSans-Regular-Latin2.woff2",
+      "sha256": "2fac6fc2f7e8436eee0d86a14f753e0382f27cb303eda6e92c247b9ffde2c52d"
+    },
+    {
+      "source": "fonts/IBMPlexSans-SemiBold-Latin1.woff2",
+      "file": "src/fonts/IBMPlexSans-SemiBold-Latin1.woff2",
+      "sha256": "8251b7fc61b580c2f52550fa69b3c49fb94fc333815ad301ca6b1f6d15420f85"
+    },
+    {
+      "source": "fonts/IBMPlexSans-SemiBold-Latin2.woff2",
+      "file": "src/fonts/IBMPlexSans-SemiBold-Latin2.woff2",
+      "sha256": "d32864469edfe58b5f5b5b4d8a31a80779a93a26fddb545b60a0774291a98df5"
+    },
+    {
+      "source": "fonts/LICENSE.txt",
+      "file": "src/fonts/LICENSE.txt",
+      "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da"
+    },
+    {
+      "source": "icons/tick.svg",
+      "file": "src/assets/tick.svg",
+      "sha256": "4a510d8dbd9d1fd9115fc276cf18675c7f7b490cd3028e4f1085dd4411802bcb"
+    },
+    {
+      "source": "logo/wordmark-reversed.svg",
+      "file": "public/brand/logo/wordmark-reversed.svg",
+      "sha256": "77c8576099d3687a6b34b1dd1b85d26c209b4d7b7e0c8e925fe9930928cc0f12"
+    },
+    {
+      "source": "logo/wordmark.svg",
+      "file": "public/brand/logo/wordmark.svg",
+      "sha256": "9b0429c9c8253d6b60fd3de013e6ac9bbe5bd803db4a72b8ff3dd0a6d7df1d8e"
+    },
+    {
+      "source": "icons/apple-touch-icon-180.png",
+      "file": "public/brand/icons/apple-touch-icon-180.png",
+      "sha256": "72e2dc71cbefe4aef39dc4c01cbb668cadc59f1a9e1c1244128950c6c5a9ebff"
+    },
+    {
+      "source": "icons/favicon-32.png",
+      "file": "public/brand/icons/favicon-32.png",
+      "sha256": "8c3f38047c84bf13a58bafa1ae38447fcddfe830e663afd90cd8a5ebbd76126c"
+    },
+    {
+      "source": "icons/favicon.ico",
+      "file": "public/brand/icons/favicon.ico",
+      "sha256": "0b14a32bc8af4486c60f6d3505d0cf82ebc2423a98ab17982c724232ffd29849"
+    },
+    {
+      "source": "icons/favicon.svg",
+      "file": "public/brand/icons/favicon.svg",
+      "sha256": "d7c7ede3e544017aceef7fe1ffb7c8b88eb848cc81021c7a370ea242308d9f2b"
+    },
+    {
+      "source": "icons/publisher-logo-512x512.png",
+      "file": "public/brand/icons/publisher-logo-512x512.png",
+      "sha256": "c449454ed87bfe80c08779c6dcba5e60220f014fb9016b08a0f70ddbe8526a94"
+    },
+    {
+      "source": "share/default-share-1200x630.png",
+      "file": "public/brand/share/default-share-1200x630.png",
+      "sha256": "28bb056cf661baf4fbce514b1b9db07fd35a4da5abbaf87d9f80e3144d8e5232"
+    }
+  ]
+}

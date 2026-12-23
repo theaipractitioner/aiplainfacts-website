@@ -1,39 +1,70 @@
-// Writes a clearly marked FIXTURE story and its ledger entry to .fixture/ for preview builds and tests.
-// Never used on the live site: check-stories fails an indexable build that uses a fixture directory.
+// Writes clearly marked FIXTURE content to a separate data folder for previews and tests.
+// Never used on the live site: check-stories fails an indexable build that uses AIPF_DATA_DIR.
+//   npm run build:fixture                           four stories: live, corrected, withdrawn, longest headline
+//   node scripts/make-fixture.mjs --stories 30      a busy day
 import fs from 'node:fs';
+import path from 'node:path';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { contentHash } from '../src/lib/stories.mjs';
 
 const h = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const now = new Date(Date.now() - 3600 * 1000);
-const ict = (d) => new Date(d.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 19) + '+07:00';
-const published = ict(now);
-const slug = 'fixture-story-not-real-news';
-const text = `---
-slug: ${slug}
-headline: "FIXTURE: this is a test story, not real news"
-published: "${published}"
-where: "Worldwide"
-description: "This is a test story used to check the site. It is not real news."
-approval: "NRL-0"
-version: "Fixture v1"
-sources:
-  - publisher: "Fixture Publisher"
-    title: "Fixture source"
-    url: "https://example.com/fixture"
-    date: "unknown"
----
-This is a test story used to check the site. It is not real news.
+export const ict = (ms) => new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 19) + '+07:00';
+const BODY = '## A heading\n\nNothing here has been approved by anyone. This is [a test link](https://example.com/).\n';
 
-## A heading
+export function storyFile(over = {}, body) {
+  const description = `This is a test story used to check the site (${over.slug ?? 'fixture-story'}). It is not real news.`;
+  const fm = {
+    lang: 'en', slug: 'fixture-story', headline: 'FIXTURE: this is a test story, not real news', published: ict(Date.now() - 3600e3), where: 'Worldwide',
+    description, approval: 'NRL-0', version: 'Fixture v1',
+    sources: [{ publisher: 'Fixture Publisher', title: 'Fixture source', url: 'https://example.com/fixture', date: 'unknown' }],
+    ...over,
+  };
+  return `---\n${Object.entries(fm).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n')}\n---\n${body ?? `${description}\n\n${BODY}`}`;
+}
+export function ledgerEntry(text, over = {}) {
+  const get = (k) => text.match(new RegExp(`^${k}: "([^"]*)"`, 'm'))?.[1];
+  return {
+    lang: get('lang'), slug: get('slug'), seq: 1, release_id: 'NRL-0', approved_fingerprint: h('fp'), approved_docx_sha256: h('docx'),
+    content_sha256: contentHash(text), decided_at: get('published'), publisher: 'Claude Code', kind: 'New', ...over,
+  };
+}
 
-Nothing here has been approved by anyone.
-`;
-fs.rmSync('.fixture', { recursive: true, force: true });
-fs.mkdirSync('.fixture/stories', { recursive: true });
-fs.writeFileSync(`.fixture/stories/${published.slice(0, 10)}-${slug}.md`, text);
-fs.writeFileSync('.fixture/approvals.json', JSON.stringify([{
-  slug, release_id: 'NRL-0', approved_fingerprint: h('fixture'), approved_docx_sha256: h('fixture-docx'),
-  content_sha256: contentHash(text), decided_at: published, publisher: 'Claude Code', kind: 'New',
-}], null, 2));
-console.log('fixture written to .fixture/');
+// Copies the real settings, strings and pages, then writes the given stories.
+export function makeData(dir, stories = [], { settings } = {}) {
+  fs.rmSync(dir, { recursive: true, force: true });
+  for (const p of ['languages.json', 'i18n', 'content/pages', 'content/front-page.json']) fs.cpSync(p, path.join(dir, p), { recursive: true });
+  if (settings) fs.writeFileSync(path.join(dir, 'content/front-page.json'), JSON.stringify(settings));
+  for (const s of stories) addStory(dir, s);
+  return dir;
+}
+export function addStory(dir, over = {}) {
+  const { body, ...fm } = over;
+  const text = storyFile(fm, body);
+  const e = ledgerEntry(text);
+  const entries = [e];
+  if (fm.updated) entries.push({ ...e, seq: 2, kind: 'Correction' });
+  if (fm.withdrawn) entries.push({ ...e, seq: entries.length + 1, kind: 'Withdrawal' });
+  fs.mkdirSync(path.join(dir, 'content/stories', e.lang), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'ledger', e.lang), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'content/stories', e.lang, `${text.match(/^published: "(.{10})/m)[1]}-${e.slug}.md`), text);
+  fs.writeFileSync(path.join(dir, 'ledger', e.lang, `${e.slug}.json`), JSON.stringify(entries, null, 2));
+}
+
+export function busyDay(n, at = Date.now()) {
+  return Array.from({ length: n }, (_, i) => ({ slug: `fixture-${String(i + 1).padStart(3, '0')}`, headline: `FIXTURE: test story number ${i + 1}, not real news`, published: ict(at) }));
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const i = process.argv.indexOf('--stories');
+  const now = Date.now();
+  const long = 'FIXTURE: the longest headline allowed, one hundred and ten characters, wraps on a small phone without overflow';
+  const stories = i > -1 ? busyDay(Number(process.argv[i + 1]), now) : [
+    { slug: 'fixture-live', published: ict(now - 60e3) },
+    { slug: 'fixture-longest-headline', headline: long, published: ict(now - 120e3), where: 'Cambodia', sources: [{ publisher: 'Fixture Publisher With A Long Name', title: 'A very long source title that has to wrap onto several lines, with Averyveryverylongunbrokenwordthatmustnotoverflowthepage', url: 'https://example.com/long', date: '2026-12-22' }] },
+    { slug: 'fixture-corrected', headline: 'FIXTURE: a test story that was corrected', published: ict(now - 26 * 3600e3), updated: ict(now - 1800e3), correction: 'Test correction: the first version gave the wrong test figure. The figure has been changed.' },
+    { slug: 'fixture-withdrawn', headline: 'FIXTURE: a test story that was withdrawn', published: ict(now - 25 * 3600e3), withdrawn: ict(now - 900e3), withdrawn_reason: 'Test reason: this fixture shows how a withdrawn story looks.' },
+  ];
+  makeData('.fixture', stories);
+  console.log(`${stories.length} fixture stories written to .fixture/`);
+}

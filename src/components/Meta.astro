@@ -1,0 +1,6 @@
+---
+import { language, strings, formatIct, fill } from '../lib/i18n.mjs';
+const { code, story: s } = Astro.props;
+const t = strings(code);
+---
+<p class="meta"><span><time datetime={s.published}>{formatIct(t, language(code).lang, s.published)}</time></span><span>{fill(t.where, { place: s.where })}</span></p>

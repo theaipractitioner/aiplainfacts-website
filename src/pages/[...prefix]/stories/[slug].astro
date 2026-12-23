@@ -1,0 +1,67 @@
+---
+import Base from '../../../layouts/Base.astro';
+import tick from '../../../assets/tick.svg?raw';
+import { SITE } from '../../../lib/site.mjs';
+import { language, languagePaths, strings, localUrl, storyUrl, formatIct, formatDate, fill } from '../../../lib/i18n.mjs';
+import { publishedStories } from '../../../lib/stories.mjs';
+import { renderMarkdown } from '../../../lib/pages.mjs';
+export const getStaticPaths = () =>
+  languagePaths().flatMap(({ params, props }) => publishedStories(props.code).map((story) => ({ params: { ...params, slug: story.slug }, props: { ...props, story } })));
+const { code, story: s } = Astro.props;
+const t = strings(code);
+const { lang } = language(code);
+const when = (iso) => formatIct(t, lang, iso);
+const parts = (text) => text.split('{datetime}');
+const sourceDate = (d) => (d === 'unknown' ? t.date_unknown : /^\d{4}-\d{2}-\d{2}$/.test(d) ? formatDate(t, lang, d) : d);
+
+const org = { '@type': 'Organization', name: SITE.name, url: SITE.url };
+const jsonLd = s.withdrawn ? null : {
+  '@context': 'https://schema.org',
+  '@type': 'NewsArticle',
+  headline: s.headline,
+  datePublished: s.published,
+  ...(s.updated ? { dateModified: s.updated } : {}),
+  author: org,
+  publisher: { ...org, logo: { '@type': 'ImageObject', url: `${SITE.url}${SITE.publisherLogo}`, width: 512, height: 512 } },
+  mainEntityOfPage: `${SITE.url}${storyUrl(code, s.slug)}`,
+  description: s.description,
+  isAccessibleForFree: true,
+  inLanguage: lang,
+};
+---
+<Base code={code} title={s.headline} description={s.description} path={`/stories/${s.slug}/`} noindex={Boolean(s.withdrawn)} jsonLd={jsonLd}>
+  <article class="page">
+    <h1>{s.headline}</h1>
+    {s.withdrawn ? (
+      <div class="notice ink" role="note" data-withdrawn>
+        <p class="label ink">{t.withdrawn}</p>
+        <p><strong>{fill(t.withdrawn_on, { date: formatDate(t, lang, s.withdrawn) })}</strong></p>
+        <p>{s.withdrawn_reason}</p>
+        <p><a href={localUrl(code, '/corrections/')}>{t.see_corrections}</a></p>
+      </div>
+    ) : (
+      <>
+        <p class="meta">{parts(t.published)[0]}<time datetime={s.published}>{when(s.published)}</time>{parts(t.published)[1]}</p>
+        {s.updated && <p class="meta">{parts(t.updated)[0]}<time datetime={s.updated}>{when(s.updated)}</time>{parts(t.updated)[1]}</p>}
+        <p class="meta">{fill(t.where, { place: s.where })}</p>
+        <div class="checked">
+          <span class="tick"><Fragment set:html={tick.trim()} />{t.checked}</span>
+          <p>{t.checked_sentence} <a href={localUrl(code, '/about/')}>{t.how_we_work}</a></p>
+        </div>
+        <div class="body" set:html={renderMarkdown(s.body)} />
+        {s.correction && (
+          <div class="notice" role="note">
+            <p class="label">{t.correction} <time class="when" datetime={s.updated}>{when(s.updated)}</time></p>
+            <p>{s.correction}</p>
+          </div>
+        )}
+        <section class="sources">
+          <h2 class="label ink">{t.sources}</h2>
+          <ol>
+            {s.sources.map((src) => <li><a href={src.url}>{fill(t.source_line, src)}</a>, {sourceDate(src.date)}</li>)}
+          </ol>
+        </section>
+      </>
+    )}
+  </article>
+</Base>

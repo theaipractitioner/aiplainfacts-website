@@ -1,18 +1,33 @@
 # Operating notes
 
-Built from the AI Plain Facts Website specification v0.2 (APPROVED 19 December 2026).
+Built from the AI Plain Facts Website specification v0.6 (approved 23 December 2026) and Brand Book v1.3 (approved 23 December 2026).
+
+## Where things are
+- `content/stories/<lang>/YYYY-MM-DD-slug.md`: one file per story. `ledger/<lang>/<slug>.json`: its approvals, one entry per approved version.
+- `content/pages/en/`: fixed page copy. `i18n/en.json`: every other fixed word. `content/front-page.json`: how many stories the front page shows, and Tim's lead for a day.
+- `languages.json`: the only list of languages. Only English is switched on.
+- `src/styles/tokens.css`: the only place for colours and font names. `src/styles/global.css`: the brand book's stylesheet.
+- `brand/brand-source.json`: which brand book was used, with a hash for every artwork and font file. `brand/SHA256SUMS.txt` is the book's own list.
 
 ## Commands
-- `npm run build` runs the story checks, builds the site, then checks the built pages and sitemaps.
-- `npm run test:checks` runs the tests for the checks (A6, A7 and others).
-- `node scripts/make-fixture.mjs`, then `AIPF_CONTENT_DIR=.fixture/stories AIPF_LEDGER=.fixture/approvals.json npm run build`, builds a preview with a marked FIXTURE story. Never for the live site.
-- `node scripts/convert-docx.mjs` turns an approved DOCX into a story file and ledger entry (layout unverified until the first real story).
+- `npm run build`: brand checks, story checks, build, then checks on the built pages.
+- `npm run test:checks`: tests of the checks, including whole builds from fixture content.
+- `npm run build:fixture`: a preview with marked FIXTURE stories. Never for the live site; an indexable build refuses it.
+- `npm run convert -- <approved.docx> ...`: turns an approved DOCX into a story file and ledger file. The DOCX layout is unverified until the first real story.
+- `npm run stamp`: sets `published` to now in the stories new to this branch. Commit it last.
+- `npm run check:published`: new stories must be stamped within the last hour. It runs on every push; run it again immediately before the merge.
 
-## Environment
-- `AIPF_INDEXABLE=1` is set only on the live production build. Without it every page carries noindex, so a preview cannot be indexed by mistake.
-- `AIPF_BASE_REF` (default `origin/main`) is the branch the ledger is compared with.
+## Settings
+- `AIPF_INDEXABLE=1`: only on the live production build, and only after Tim has said the brand is right. Without it every page is noindex.
+- `AIPF_BASE_REF` (default `origin/main`): the branch the ledger is compared with.
+- `AIPF_DATA_DIR`, `AIPF_OUT_DIR`: fixture content and output folder, for previews and tests.
 
-## Known limits
-- The news sitemap window (two days) is measured at build time, so a story leaves it only when the site is next built. Add a daily deploy hook if this matters.
-- CSP is report-only in `public/_headers`; make it enforcing before launch. HSTS is short on purpose.
-- Privacy page text has not been reviewed by a lawyer.
+## Hosting
+Cloudflare Workers static assets, Free plan. Read 23 December 2026: 3,000 build minutes a month, one build at a time, 20 minutes a build, 20,000 files.
+Planning default: five batches a day, up to 155 live builds a month, or 310 with one preview each.
+`.github/workflows/midnight.yml` asks for a rebuild at 00:07 ICT once the deploy hook is saved as the repository secret `CLOUDFLARE_DEPLOY_HOOK`.
+
+## Before launch
+- Change `Content-Security-Policy-Report-Only` to `Content-Security-Policy` in `public/_headers`.
+- HSTS is short on purpose.
+- The privacy page has not been reviewed by a lawyer.

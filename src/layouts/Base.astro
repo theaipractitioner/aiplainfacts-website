@@ -1,47 +1,65 @@
 ---
 import '../styles/tokens.css';
 import '../styles/global.css';
-import { SITE, INDEXABLE } from '../lib/site.mjs';
-const { title, description, path = '/', noindex = false, jsonLd = null, isStory = false } = Astro.props;
-const fullTitle = `${title} · ${SITE.name}`;
-const canonical = `${SITE.url}${path}`;
+import sansRegular from '../fonts/IBMPlexSans-Regular-Latin1.woff2?url';
+import sansSemiBold from '../fonts/IBMPlexSans-SemiBold-Latin1.woff2?url';
+import { SITE, INDEXABLE, themeColor } from '../lib/site.mjs';
+import { language, strings, localUrl } from '../lib/i18n.mjs';
+const { code, title, description, path, noindex = false, jsonLd = null, current = null, front = false } = Astro.props;
+const lang = language(code);
+const t = strings(code);
+const u = (p) => localUrl(code, p);
 const robots = noindex || !INDEXABLE ? 'noindex, nofollow' : null;
+const Heading = front ? 'h1' : Fragment; // the wordmark link is the h1 on Home only (spec 1.4, rule 1)
+const nav = [['archive', '/archive/', t.nav_archive], ['about', '/about/', t.nav_about]];
+const foot = [['/about/', t.nav_about], ['/corrections/', t.nav_corrections], ['/contact/', t.nav_contact], ['/privacy/', t.nav_privacy]];
 ---
 <!doctype html>
-<html lang="en">
+<html lang={lang.lang} dir={lang.dir}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{fullTitle}</title>
+    <title>{`${title} · ${t.site_name}`}</title>
     <meta name="description" content={description} />
-    <link rel="canonical" href={canonical} />
+    <link rel="canonical" href={`${SITE.url}${u(path)}`} />
     {robots && <meta name="robots" content={robots} />}
-    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />}
+    <link rel="preload" href={sansRegular} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={sansSemiBold} as="font" type="font/woff2" crossorigin />
+    <link rel="icon" href="/brand/icons/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/brand/icons/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="icon" href="/brand/icons/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/brand/icons/apple-touch-icon-180.png" />
+    <meta property="og:image" content={`${SITE.url}${SITE.shareImage}`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={t.share_image_alt} />
+    <meta name="twitter:image" content={`${SITE.url}${SITE.shareImage}`} />
+    <meta name="twitter:image:alt" content={t.share_image_alt} />
+    <meta name="theme-color" content={themeColor()} />
+    {jsonLd && <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />}
   </head>
   <body>
-    <a class="skip" href="#main">Skip to the content</a>
-    <header class="site">
+    <a class="skip" href="#main">{t.skip}</a>
+    <header class="site-header">
       <div class="wrap">
-        <a class="wordmark" href="/">{SITE.name}</a>
-        <nav class="main" aria-label="Main">
-          <ul>
-            <li><a href="/archive/">Archive</a></li>
-            <li><a href="/about/">About</a></li>
+        <Heading><a class="brand" href={u('/')}><img src="/brand/logo/wordmark.svg" alt={t.site_name} width="687" height="92" /></a></Heading>
+        <nav aria-label={t.nav_label}>
+          <ul class="nav">
+            {nav.map(([key, href, label]) => <li><a href={u(href)} aria-current={current === key ? 'page' : undefined}>{label}</a></li>)}
           </ul>
         </nav>
+        {front && <p class="strapline">{t.strapline}</p>}
       </div>
     </header>
-    <main id="main"><div class="wrap"><slot /></div></main>
-    <footer class="site">
+    <main id="main" class="wrap" tabindex="-1"><slot /></main>
+    <footer class="site-footer">
       <div class="wrap">
-        <ul>
-          <li><a href="/about/">About</a></li>
-          <li><a href="/corrections/">Corrections</a></li>
-          <li><a href="/contact/">Contact</a></li>
-          <li><a href="/privacy/">Privacy</a></li>
+        <img src="/brand/logo/wordmark-reversed.svg" alt={t.site_name} width="687" height="92" />
+        <p><a href={SITE.publisherUrl}>{t.brought_by}</a></p>
+        <p>{t.ai_use_statement}</p>
+        <ul class="foot-links">
+          {foot.map(([href, label]) => <li><a href={u(href)}>{label}</a></li>)}
         </ul>
-        <p>Brought to you by <a href={SITE.publisherUrl}>{SITE.publisherName}</a></p>
-        <p>Stories are prepared with the help of AI tools and approved by Tim Parkin before publication. <a href="/about/">How we work</a></p>
       </div>
     </footer>
   </body>

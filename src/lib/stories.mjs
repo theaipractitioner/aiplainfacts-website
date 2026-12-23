@@ -2,15 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import YAML from 'yaml';
+import { dataRoot, enabledLanguages } from './i18n.mjs';
 
 export const ISO_ICT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+07:00$/;
-
-export function contentDir(root = process.cwd()) {
-  return path.resolve(root, process.env.AIPF_CONTENT_DIR || 'content/stories');
-}
-export function ledgerPath(root = process.cwd()) {
-  return path.resolve(root, process.env.AIPF_LEDGER || 'approvals.json');
-}
 
 export function splitFrontMatter(raw) {
   const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
@@ -18,53 +12,91 @@ export function splitFrontMatter(raw) {
   return { fm: YAML.parse(m[1], { schema: 'core' }) ?? {}, body: m[2] };
 }
 
-// SHA-256 of the whole story file with only the published and updated lines left out (spec 3.3).
+// SHA-256 of the whole story file with only the published, updated and rank lines of the
+// front matter left out (spec 3.3). A body line that starts "published:" still counts.
 export function contentHash(raw) {
-  const kept = raw
-    .split('\n')
-    .filter((l) => !/^(published|updated):/.test(l))
-    .join('\n');
-  return crypto.createHash('sha256').update(kept).digest('hex');
+  let fences = 0;
+  const kept = raw.split('\n').filter((l) => {
+    if (fences < 2 && /^---\r?$/.test(l)) fences += 1;
+    return !(fences === 1 && /^(published|updated|rank):/.test(l));
+  });
+  return crypto.createHash('sha256').update(kept.join('\n')).digest('hex');
 }
 
+const subfolders = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort() : []);
+const filesOf = (dir, ext) => fs.readdirSync(dir).filter((f) => f.endsWith(ext)).sort();
+
+// Every story file under every language folder, valid or not. `folder` is the language folder.
 export function loadStories(root = process.cwd()) {
-  const dir = contentDir(root);
-  if (!fs.existsSync(dir)) return [];
-  return fs
-    .readdirSync(dir)
-    .filter((f) => f.endsWith('.md'))
-    .sort()
-    .map((file) => {
-      const raw = fs.readFileSync(path.join(dir, file), 'utf8');
+  const dir = path.join(dataRoot(root), 'content/stories');
+  return subfolders(dir).flatMap((folder) =>
+    filesOf(path.join(dir, folder), '.md').map((file) => {
+      const raw = fs.readFileSync(path.join(dir, folder, file), 'utf8');
       const parts = splitFrontMatter(raw);
-      return { file, raw, fm: parts?.fm ?? null, body: parts?.body ?? '', hash: contentHash(raw) };
-    });
+      return { folder, file, raw, fm: parts?.fm ?? null, body: parts?.body ?? '', hash: contentHash(raw) };
+    }),
+  );
+}
+// Story files must sit in a language folder; anything else is reported by the checks.
+export function strayStoryFiles(root = process.cwd()) {
+  const dir = path.join(dataRoot(root), 'content/stories');
+  return fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && !e.name.startsWith('.')).map((e) => e.name) : [];
 }
 
+// { "en/slug": [entries] }, one file per story and language.
 export function loadLedger(root = process.cwd()) {
-  const p = ledgerPath(root);
-  return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : [];
+  const dir = path.join(dataRoot(root), 'ledger');
+  const out = {};
+  for (const folder of subfolders(dir))
+    for (const f of filesOf(path.join(dir, folder), '.json')) out[`${folder}/${f.slice(0, -5)}`] = JSON.parse(fs.readFileSync(path.join(dir, folder, f), 'utf8'));
+  return out;
 }
 
-// Valid, publishable stories for the site (checks have already passed by the time pages build).
-export function publishedStories(root = process.cwd()) {
+export const loadFrontPage = (root = process.cwd()) => JSON.parse(fs.readFileSync(path.join(dataRoot(root), 'content/front-page.json'), 'utf8'));
+
+export const dayOf = (iso) => iso.slice(0, 10); // stored times are already ICT
+export const ictDay = (ms) => new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 10);
+
+const normPublisher = (s) => String(s ?? '').normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ');
+export const publisherCount = (s) => new Set((s.sources ?? []).map((x) => normPublisher(x.publisher))).size;
+
+// The one fixed order (spec 5.8): rank, newest published, number of source publishers, slug.
+export function fixedOrder(a, b) {
+  return (
+    (b.rank ?? 0) - (a.rank ?? 0) ||
+    Date.parse(b.published) - Date.parse(a.published) ||
+    publisherCount(b) - publisherCount(a) ||
+    (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)
+  );
+}
+
+// Stories of one language, days newest first, each day in the fixed order.
+export function publishedStories(code, root = process.cwd()) {
   return loadStories(root)
-    .filter((s) => s.fm)
+    .filter((s) => s.fm && s.folder === code)
     .map((s) => ({ ...s.fm, body: s.body }))
-    .sort((a, b) => (a.published < b.published ? 1 : -1));
+    .sort((a, b) => (dayOf(a.published) === dayOf(b.published) ? fixedOrder(a, b) : dayOf(a.published) < dayOf(b.published) ? 1 : -1));
 }
 
-const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+export function byDay(stories) {
+  const days = new Map();
+  for (const s of stories) days.set(dayOf(s.published), [...(days.get(dayOf(s.published)) ?? []), s]);
+  return [...days].map(([day, items]) => ({ day, items }));
+}
 
-// Dates are shown in ICT, taken from the story file's own string, never from a clock.
-export function formatIct(iso) {
-  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}, ${m[4]}:${m[5]} ICT`;
+// The lead, the list and the latest day (spec 3.9, 5.8). An override that cannot apply is ignored and noted.
+export function frontPage(stories, settings) {
+  const live = stories.filter((s) => !s.withdrawn);
+  const latestDay = live.length ? dayOf(live[0].published) : null;
+  const notes = [];
+  let ordered = live;
+  for (const o of settings.lead_override ?? []) {
+    const story = live.find((s) => s.slug === o.slug);
+    if (o.date === latestDay && story && dayOf(story.published) === latestDay) ordered = [story, ...ordered.filter((s) => s !== story)];
+    else notes.push(`lead override for ${o.date} (${o.slug}) is ignored: ${o.date !== latestDay ? 'not the latest day' : !story ? 'the story is withdrawn or not in English' : 'the story is from a different day'}`);
+  }
+  const shown = ordered.slice(0, settings.front_page_count);
+  return { latestDay, lead: shown[0] ?? null, rest: shown.slice(1), notes };
 }
-export function monthLabel(iso) {
-  const m = iso.match(/^(\d{4})-(\d{2})/);
-  return `${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
-}
-export function storyUrl(slug) {
-  return `/stories/${slug}/`;
-}
+
+export const allEnabledStories = (root) => enabledLanguages(root).flatMap((l) => publishedStories(l.code, root).map((s) => ({ ...s, code: l.code })));

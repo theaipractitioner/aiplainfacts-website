@@ -1,0 +1,6 @@
+---
+import TextPage from '../../components/TextPage.astro';
+import { languagePaths } from '../../lib/i18n.mjs';
+export const getStaticPaths = languagePaths;
+---
+<TextPage code={Astro.props.code} name="about" current="about" />

@@ -1,0 +1,28 @@
+---
+import Base from '../../layouts/Base.astro';
+import { language, languagePaths, strings, storyUrl, formatIct } from '../../lib/i18n.mjs';
+import { publishedStories } from '../../lib/stories.mjs';
+export const getStaticPaths = languagePaths;
+const { code } = Astro.props;
+const t = strings(code);
+const { lang } = language(code);
+// A story that was corrected and later withdrawn is listed twice: every correction and withdrawal.
+const items = publishedStories(code)
+  .flatMap((s) => [
+    ...(s.correction ? [{ s, when: s.updated, kind: t.corrected, note: s.correction }] : []),
+    ...(s.withdrawn ? [{ s, when: s.withdrawn, kind: t.withdrawn, note: s.withdrawn_reason }] : []),
+  ])
+  .sort((a, b) => Date.parse(b.when) - Date.parse(a.when));
+---
+<Base code={code} title={t.corrections_title} description={t.corrections_description} path="/corrections/">
+  <div class="page">
+    <h1>{t.corrections_title}</h1>
+    {items.length === 0 ? <p>{t.corrections_empty}</p> : (
+      <ul class="rows ruled">
+        {items.map(({ s, when, kind, note }) => (
+          <li class="row"><h2><a href={storyUrl(code, s.slug)}>{s.headline}</a></h2><p class="meta"><span>{kind}</span><span><time datetime={when}>{formatIct(t, lang, when)}</time></span></p><p>{note}</p></li>
+        ))}
+      </ul>
+    )}
+  </div>
+</Base>

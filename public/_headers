@@ -1,20 +1,18 @@
 # Security headers (spec 7.2 step 8).
 # HSTS starts short with no includeSubDomains or preload; lengthen after the site has been stable for some weeks.
-# CSP is REPORT-ONLY for now. Change the header name to Content-Security-Policy before launch,
-# once it reports nothing wrong. Cloudflare Web Analytics is allowed (Phase 2 step 6).
+# The policy is REPORT-ONLY for now. Before launch, once the browser check of the branded preview shows nothing
+# blocked, change the header name to Content-Security-Policy. Cloudflare Web Analytics is allowed (7.3 step 6).
 /*
   Strict-Transport-Security: max-age=86400
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; img-src 'self'; font-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 
 /_astro/*
   Cache-Control: public, max-age=31536000, immutable
 
 # Every preview and default address is kept out of search results (test A19).
-https://*.workers.dev/*
-  X-Robots-Tag: noindex, nofollow
-https://*.pages.dev/*
+https://:worker.:account.workers.dev/*
   X-Robots-Tag: noindex, nofollow

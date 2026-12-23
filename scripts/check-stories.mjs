@@ -4,7 +4,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SITE, INDEXABLE } from '../src/lib/site.mjs';
-import { loadStories, loadLedger, ISO_ICT } from '../src/lib/stories.mjs';
+import { loadStories, loadLedger, loadFrontPage, publishedStories, strayStoryFiles, frontPage, ictDay, ISO_ICT } from '../src/lib/stories.mjs';
+import { DEFAULT_LANG, dataRoot, loadLanguages, strings } from '../src/lib/i18n.mjs';
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -17,29 +18,97 @@ const DATE_IN_HEADLINE = [
   new RegExp(`\\b${MONTH}\\.? \\d{1,2}\\b`, 'i'),
   new RegExp(`\\b\\d{1,2}(st|nd|rd|th)? ${MONTH}\\b`, 'i'),
 ];
-const REQUIRED = ['slug', 'headline', 'published', 'where', 'description', 'sources', 'approval', 'version'];
+const REQUIRED = ['lang', 'slug', 'headline', 'published', 'where', 'description', 'sources', 'approval', 'version'];
 
-export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger = null, baseKnown = true } = {}) {
+const CLOCK = 5 * 60 * 1000; // allowed clock difference (spec 7.2)
+const LANG_FIELDS = ['code', 'lang', 'name', 'native_name', 'dir', 'script', 'wave', 'enabled'];
+const TRANSLATION_FIELDS = ['translation_of', 'translation_source_sha256', 'translation_method', 'translation_check'];
+const HASHES = ['approved_fingerprint', 'approved_docx_sha256', 'content_sha256'];
+const badDate = (v) => typeof v !== 'string' || !ISO_ICT.test(v) || Number.isNaN(Date.parse(v));
+
+const keyPaths = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? keyPaths(v, `${p}${k}.`) : [`${p}${k}`]));
+
+function checkLanguages(root, fail) {
+  const langs = loadLanguages(root);
+  const seen = new Set();
+  for (const l of langs) {
+    const w = `languages.json (${l.code})`;
+    for (const k of LANG_FIELDS) if (l[k] === undefined || l[k] === '') fail(w, `missing ${k}`);
+    if (!/^[a-z]{2,3}(-[a-z0-9]+)*$/.test(l.code ?? '')) fail(w, 'code must be lower case, such as fr or pt-br');
+    if (seen.has(l.code)) fail(w, 'duplicate code');
+    seen.add(l.code);
+    if (!['ltr', 'rtl'].includes(l.dir)) fail(w, 'dir must be ltr or rtl');
+    if (typeof l.enabled !== 'boolean') fail(w, 'enabled must be true or false');
+  }
+  const enabled = langs.filter((l) => l.enabled === true).map((l) => l.code);
+  if (!enabled.includes(DEFAULT_LANG)) fail('languages.json', 'English must be switched on');
+  if (INDEXABLE && enabled.length > 1) fail('languages.json', 'only English may be switched on for the live site in this build (6.4)');
+
+  const data = dataRoot(root);
+  const english = keyPaths(strings(DEFAULT_LANG, root));
+  for (const code of enabled) {
+    if (!fs.existsSync(path.join(data, 'i18n', `${code}.json`))) { fail(`i18n/${code}.json`, 'missing for a language that is switched on'); continue; }
+    const have = new Set(keyPaths(strings(code, root)));
+    const ordinalOrPlural = /^(ordinals|story_count)\.(?!other$)/; // plural forms differ by language
+    for (const k of english) if (!have.has(k) && !(code !== DEFAULT_LANG && ordinalOrPlural.test(k))) fail(`i18n/${code}.json`, `missing "${k}", which English has`);
+    for (const p of ['home', 'about', 'contact', 'privacy'])
+      if (!fs.existsSync(path.join(data, 'content/pages', code, `${p}.md`))) fail(`content/pages/${code}`, `missing ${p}.md`);
+  }
+  // No top-level page or folder may take a language code (or a variant of one).
+  const codes = langs.map((l) => l.code);
+  for (const dir of ['src/pages', 'public']) {
+    if (!fs.existsSync(path.join(root, dir))) continue;
+    for (const name of fs.readdirSync(path.join(root, dir)).map((n) => n.replace(/\..*$/, '')))
+      if (codes.some((c) => name === c || name.startsWith(`${c}-`))) fail(`${dir}/${name}`, 'is named like a reserved language code');
+  }
+  return enabled;
+}
+
+function checkFrontPage(root, stories, now, fail, notes) {
+  const w = 'content/front-page.json';
+  const s = loadFrontPage(root);
+  if (!Number.isInteger(s.front_page_count) || s.front_page_count < 10 || s.front_page_count > 15) fail(w, 'front_page_count must be a whole number from 10 to 15');
+  if (s.lead_override !== undefined && !Array.isArray(s.lead_override)) return fail(w, 'lead_override must be a list');
+  for (const o of s.lead_override ?? []) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(o?.date ?? '') || !o?.slug || badDate(o?.told_at)) { fail(w, 'each lead override needs date, slug and told_at (ISO 8601 with +07:00)'); continue; }
+    if (!stories.some((x) => x.fm?.slug === o.slug)) fail(w, `lead override names a story that never existed: ${o.slug}`);
+    if (o.date > ictDay(now)) fail(w, `lead override date is in the future: ${o.date}`);
+  }
+  if (stories.every((x) => typeof x.fm?.published === 'string')) notes.push(...frontPage(publishedStories(DEFAULT_LANG, root), { ...s, lead_override: s.lead_override ?? [] }).notes);
+}
+
+// baseLedger: { "en/slug": [entries] } from the base branch, or null when it is not available.
+export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger = null, baseKnown = true, notes = [] } = {}) {
   const errors = [];
-  const fail = (where, msg) => errors.push(`${where}: ${msg}`);
+  const fail = (where, msg) => { errors.push(`${where}: ${msg}`); };
   const stories = loadStories(root);
   const ledger = loadLedger(root);
+  const enabled = checkLanguages(root, fail);
+  const known = new Set(loadLanguages(root).map((l) => l.code));
   const seenSlugs = new Set();
 
-  if (!Array.isArray(ledger)) fail('approvals.json', 'must be a list');
+  for (const f of strayStoryFiles(root)) fail(`content/stories/${f}`, 'story files must sit in a language folder, content/stories/<lang>/');
 
   for (const st of stories) {
-    const where = st.file;
+    const where = `${st.folder}/${st.file}`;
     if (!st.fm) { fail(where, 'no front matter'); continue; }
     const f = st.fm;
     for (const k of REQUIRED) if (f[k] === undefined || f[k] === null || f[k] === '') fail(where, `missing ${k}`);
 
-    if (!/^\d{4}-\d{2}-\d{2}-/.test(st.file) || st.file !== `${String(f.published || '').slice(0, 10)}-${f.slug}.md`)
-      fail(where, 'file name must be YYYY-MM-DD-slug.md matching published date and slug');
+    if (f.lang !== st.folder) fail(where, `lang must equal the folder name (${st.folder})`);
+    if (!known.has(st.folder)) fail(where, 'the folder is not a language in languages.json');
+    else if (!enabled.includes(st.folder)) fail(where, `the language ${st.folder} is switched off`);
+    if (st.folder === DEFAULT_LANG || !enabled.includes(st.folder))
+      for (const k of TRANSLATION_FIELDS) if (k in f) fail(where, `${k} is reserved and must be absent`);
+    if (f.rank !== undefined && !Number.isInteger(f.rank)) fail(where, 'rank must be a whole number');
+
+    // The date in the name is for naming only and need not equal published (spec 3.2).
+    if (!/^\d{4}-\d{2}-\d{2}-/.test(st.file) || st.file.slice(11) !== `${f.slug}.md`) fail(where, 'file name must be YYYY-MM-DD-slug.md with the story slug');
     if (f.slug) {
       if (!SLUG.test(f.slug)) fail(where, 'slug must be lower case letters, digits and hyphens');
-      if (seenSlugs.has(f.slug)) fail(where, 'duplicate slug');
-      seenSlugs.add(f.slug);
+      const id = `${st.folder}/${f.slug}`;
+      if (seenSlugs.has(id)) fail(where, 'duplicate slug');
+      seenSlugs.add(id);
     }
     if (typeof f.headline === 'string') {
       if (f.headline.length < 10 || f.headline.length > 110) fail(where, 'headline must be 10 to 110 characters');
@@ -47,10 +116,9 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
     }
     for (const k of ['published', 'updated', 'withdrawn']) {
       if (f[k] === undefined) continue;
-      if (typeof f[k] !== 'string' || !ISO_ICT.test(f[k]) || Number.isNaN(Date.parse(f[k]))) fail(where, `${k} must be ISO 8601 with ${SITE.utcOffset}`);
+      if (badDate(f[k])) fail(where, `${k} must be ISO 8601 with ${SITE.utcOffset}`);
+      else if (Date.parse(f[k]) > now + CLOCK) fail(where, `${k} is in the future`);
     }
-    if (typeof f.published === 'string' && Date.parse(f.published) > now) fail(where, 'published is in the future');
-    if (f.updated && Date.parse(f.updated) > now) fail(where, 'updated is in the future');
     if (f.updated && f.published && Date.parse(f.updated) < Date.parse(f.published)) fail(where, 'updated is earlier than published');
     if (f.withdrawn && f.published && Date.parse(f.withdrawn) < Date.parse(f.published)) fail(where, 'withdrawn is earlier than published');
     if (f.updated && !f.correction) fail(where, 'updated requires a correction note');
@@ -60,11 +128,12 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
     if (f.edition_label) fail(where, `edition_label "${f.edition_label}": such items are not published here`);
     if ('draft' in f || /^\s*(\[DRAFT\]|DRAFT:)/im.test(st.body)) fail(where, 'draft marker present');
     if (f.approval && !RELEASE.test(f.approval)) fail(where, 'approval must be a DB03 Release ID such as NRL-12');
+    if (typeof f.description === 'string' && /\n./.test(f.description)) fail(where, 'description must be one line');
 
     if (!Array.isArray(f.sources) || f.sources.length < 1) fail(where, 'at least one source is required');
     else
       f.sources.forEach((s, i) => {
-        for (const k of ['publisher', 'title', 'url', 'date']) if (!s?.[k]) fail(where, `source ${i + 1} missing ${k}`);
+        for (const k of ['publisher', 'title', 'url', 'date']) if (!String(s?.[k] ?? '').trim()) fail(where, `source ${i + 1} missing ${k}`);
         if (s?.url && !/^https:\/\/[^\s]+$/.test(s.url)) fail(where, `source ${i + 1} url must be https`);
       });
 
@@ -76,38 +145,53 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
     if (!st.body.trim()) fail(where, 'empty body');
 
     // Ledger agreement (spec 3.3).
-    const entries = ledger.filter((e) => e.slug === f.slug);
-    const latest = entries[entries.length - 1];
-    if (!latest) { fail(where, 'no approvals.json entry'); continue; }
+    const entries = ledger[`${st.folder}/${f.slug}`];
+    if (!Array.isArray(entries) || !entries.length) { fail(where, `no ledger entry (ledger/${st.folder}/${f.slug}.json)`); continue; }
+    const latest = entries.reduce((a, b) => (b.seq > a.seq ? b : a));
     if (latest.content_sha256 !== st.hash) fail(where, 'content hash does not match the latest ledger entry');
     if (latest.release_id !== f.approval) fail(where, 'ledger release_id differs from the story approval');
-    if (f.withdrawn && !entries.some((e) => e.kind === 'Withdrawal')) fail(where, 'withdrawn requires a Withdrawal ledger entry');
-    if (f.withdrawn && latest.kind !== 'Withdrawal') fail(where, 'latest ledger entry for a withdrawn story must be a Withdrawal');
+    if (f.withdrawn && latest.kind !== 'Withdrawal') fail(where, 'withdrawn requires a Withdrawal ledger entry as the latest entry');
+    if (!f.withdrawn && latest.kind === 'Withdrawal') fail(where, 'a Withdrawal ledger entry requires withdrawn');
     if (f.updated && !entries.some((e) => e.kind === 'Correction')) fail(where, 'updated requires a Correction ledger entry');
-    if (f.published && Date.parse(latest.decided_at) > Date.parse(f.published)) fail(where, 'decided_at is later than published');
+    if (!f.updated && entries.some((e) => e.kind === 'Correction')) fail(where, 'a Correction ledger entry requires updated');
+    // A decision comes before the change it approves went live.
+    const decidedBy = { New: f.published, Correction: f.updated, Withdrawal: f.withdrawn };
+    for (const e of new Set([entries.find((x) => x.kind === 'New'), latest]))
+      if (e && decidedBy[e.kind] && Date.parse(e.decided_at) > Date.parse(decidedBy[e.kind])) fail(where, `decided_at is later than the ${e.kind} went live`);
   }
 
-  ledger.forEach((e, i) => {
-    const w = `approvals.json[${i}]`;
-    for (const k of ['slug', 'release_id', 'approved_fingerprint', 'approved_docx_sha256', 'content_sha256', 'decided_at', 'publisher', 'kind'])
-      if (!e?.[k]) fail(w, `missing ${k}`);
-    if (e.release_id && !RELEASE.test(e.release_id)) fail(w, 'release_id must look like NRL-12');
-    for (const k of ['approved_fingerprint', 'approved_docx_sha256', 'content_sha256']) if (e[k] && !HEX64.test(e[k])) fail(w, `${k} must be a SHA-256 in hex`);
-    if (e.kind && !['New', 'Correction', 'Withdrawal'].includes(e.kind)) fail(w, 'kind must be New, Correction or Withdrawal');
-    if (e.decided_at && (!ISO_ICT.test(e.decided_at) || Number.isNaN(Date.parse(e.decided_at)))) fail(w, `decided_at must be ISO 8601 with ${SITE.utcOffset}`);
-    if (e.publisher && e.publisher !== SITE.namedPublisher) fail(w, `publisher must be ${SITE.namedPublisher}, the publisher Tim named`);
-    if (e.slug && !stories.some((s) => s.fm?.slug === e.slug)) fail(w, 'names a slug with no story file');
-  });
+  for (const [id, entries] of Object.entries(ledger)) {
+    const file = `ledger/${id}.json`;
+    const [lang, slug] = id.split('/');
+    if (!Array.isArray(entries) || !entries.length) { fail(file, 'must be a list with at least one entry'); continue; }
+    if (!stories.some((s) => s.folder === lang && s.fm?.slug === slug)) fail(file, 'names a slug with no story file');
+    entries.forEach((e, i) => {
+      const w = `${file}[${i}]`;
+      for (const k of ['lang', 'slug', 'seq', 'release_id', 'decided_at', 'publisher', 'kind', ...HASHES]) if (!e?.[k]) fail(w, `missing ${k}`);
+      if (e.lang !== lang || e.slug !== slug) fail(w, 'lang and slug must equal the path');
+      if (e.seq !== i + 1) fail(w, `seq must run 1, 2, 3 with no gaps (expected ${i + 1})`);
+      if ((i === 0) !== (e.kind === 'New')) fail(w, 'the first entry, and only the first, must be New');
+      if (e.release_id && !RELEASE.test(e.release_id)) fail(w, 'release_id must look like NRL-12');
+      for (const k of HASHES) if (e[k] && !HEX64.test(e[k])) fail(w, `${k} must be a SHA-256 in hex`);
+      if (e.kind && !['New', 'Correction', 'Withdrawal'].includes(e.kind)) fail(w, 'kind must be New, Correction or Withdrawal');
+      if (e.decided_at && badDate(e.decided_at)) fail(w, `decided_at must be ISO 8601 with ${SITE.utcOffset}`);
+      if (e.publisher && e.publisher !== SITE.namedPublisher) fail(w, `publisher must be ${SITE.namedPublisher}, the publisher Tim named`);
+      if ('source_content_sha256' in e) fail(w, 'source_content_sha256 is reserved and must be absent');
+    });
+  }
 
   // Earlier entries must be identical to the base branch.
   if (baseLedger) {
-    baseLedger.forEach((b, i) => {
-      if (JSON.stringify(ledger[i]) !== JSON.stringify(b)) fail(`approvals.json[${i}]`, 'an earlier ledger entry was changed or removed');
-    });
-  } else if (!baseKnown) fail('approvals.json', 'base branch ledger could not be read, so earlier entries could not be compared');
+    for (const [id, base] of Object.entries(baseLedger))
+      base.forEach((b, i) => {
+        if (JSON.stringify(ledger[id]?.[i]) !== JSON.stringify(b)) fail(`ledger/${id}.json[${i}]`, 'an earlier ledger entry was changed or removed');
+      });
+  } else if (!baseKnown) fail('ledger', 'base branch ledger could not be read, so earlier entries could not be compared');
+
+  checkFrontPage(root, stories, now, fail, notes);
 
   // Fixture content never goes on the live site.
-  if (process.env.AIPF_CONTENT_DIR && INDEXABLE) fail('build', 'fixture content directory used on an indexable build');
+  if (process.env.AIPF_DATA_DIR && INDEXABLE) fail('build', 'fixture content used on an indexable build');
   return errors;
 }
 
@@ -130,6 +214,8 @@ export function scanRepo(root = process.cwd()) {
     [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'private key'],
     [/\b(secret|token|password|api[_-]?key)\s*[:=]\s*['"][^'"\s]{8,}['"]/i, 'credential'],
     [/\binternal note\b/i, 'internal note'],
+    [/\/Users\/[a-z]/i, 'full Mac path'],
+    [/\b[\w.+-]+@(gmail|icloud|me|outlook|hotmail)\.com\b/i, 'personal email address'],
   ];
   for (const f of files) {
     if (skip.test(f) || f === 'scripts/check-stories.mjs' || f.startsWith('tests/')) continue;
@@ -143,27 +229,31 @@ export function scanRepo(root = process.cwd()) {
 
 function readBaseLedger(root) {
   const ref = process.env.AIPF_BASE_REF || 'origin/main';
+  const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   try {
-    execFileSync('git', ['rev-parse', '--verify', '--quiet', ref], { cwd: root, stdio: 'ignore' });
+    git('rev-parse', '--verify', '--quiet', ref);
   } catch {
     return { baseLedger: null, baseKnown: false };
   }
-  try {
-    const raw = execFileSync('git', ['show', `${ref}:approvals.json`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    return { baseLedger: JSON.parse(raw), baseKnown: true };
-  } catch {
-    return { baseLedger: [], baseKnown: true }; // ref exists, file does not: empty ledger
-  }
+  const files = git('ls-tree', '-r', '--name-only', ref, 'ledger/').split('\n').filter((f) => f.endsWith('.json'));
+  return { baseLedger: Object.fromEntries(files.map((f) => [f.slice('ledger/'.length, -5), JSON.parse(git('show', `${ref}:${f}`))])), baseKnown: true };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = process.cwd();
-  let { baseLedger, baseKnown } = readBaseLedger(root);
-  if (!baseKnown && !process.env.GITHUB_ACTIONS) {
-    console.warn('note: no origin/main to compare the ledger with; skipped here (it is enforced in the GitHub Actions check, which gates every merge)');
-    baseKnown = true;
+  let baseLedger = null;
+  let baseKnown = true;
+  if (process.env.AIPF_DATA_DIR) console.warn(`note: using fixture content from ${process.env.AIPF_DATA_DIR}; the base branch comparison does not apply`);
+  else {
+    ({ baseLedger, baseKnown } = readBaseLedger(root));
+    if (!baseKnown && !process.env.GITHUB_ACTIONS) {
+      console.warn('note: no origin/main to compare the ledger with; skipped here (it is enforced in the GitHub Actions check, which gates every merge)');
+      baseKnown = true;
+    }
   }
-  const errors = [...runChecks({ root, baseLedger, baseKnown }), ...scanRepo(root)];
+  const notes = [];
+  const errors = [...runChecks({ root, baseLedger, baseKnown, notes }), ...scanRepo(root)];
+  for (const n of notes) console.warn(`note: ${n}`);
   if (errors.length) {
     console.error(`\n${errors.length} check(s) failed:\n` + errors.map((e) => `  - ${e}`).join('\n'));
     process.exit(1);
