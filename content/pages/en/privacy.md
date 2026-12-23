@@ -14,7 +14,7 @@ If you email us, we keep your message and address so that we can reply and, if n
 
 ## Who is responsible
 
-Groundframe Ltd trading as The AI Practitioner, Cambodia.
+Groundframe Ltd trading as The AI Practitioner.
 
 ## Contact
 

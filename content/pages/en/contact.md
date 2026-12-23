@@ -4,7 +4,7 @@ description: "How to contact AI Plain Facts, and how to report an error in a sto
 ---
 Email: [info@theaipractitioner.ai](mailto:info@theaipractitioner.ai)
 
-Published by Groundframe Ltd trading as The AI Practitioner, Cambodia.
+Published by Groundframe Ltd trading as The AI Practitioner.
 
 ## Report an error
 
