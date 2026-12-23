@@ -3,6 +3,8 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": true,
+  // Required by `wrangler preview`, which Cloudflare runs for every branch. Empty: previews use the settings below.
+  "previews": {},
   "assets": {
     "directory": "./dist",
     // Every address ends in a slash; unknown addresses return the 404 page with status 404 (spec 3.7).
