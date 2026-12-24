@@ -1,0 +1,25 @@
+; DNS records for aiplainfacts.com, as set in Cloudflare on 24 December 2026.
+; Registrar: Namecheap. DNS: Cloudflare, Free plan. No secrets.
+; Update this file after any DNS change.
+;
+; Nameservers set at Namecheap:
+;   dylan.ns.cloudflare.com
+;   peaches.ns.cloudflare.com
+;
+; aiplainfacts.com itself is a custom domain on the Worker "aiplainfacts-website".
+; Cloudflare creates and manages that record, so it is not listed below.
+; Reconnect it under the Worker's Domains tab.
+
+$ORIGIN aiplainfacts.com.
+
+; Placeholder address, proxied by Cloudflare, so the www redirect can run.
+www	3600	IN	AAAA	100::
+
+; This domain sends and receives no email.
+@	3600	IN	MX	0 .
+@	3600	IN	TXT	"v=spf1 -all"
+_dmarc	3600	IN	TXT	"v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s"
+
+; Related Cloudflare settings (not DNS records):
+; - Redirect rule: http*://www.aiplainfacts.com/* to https://aiplainfacts.com/${2}, 301, query string kept
+; - Always Use HTTPS: on
