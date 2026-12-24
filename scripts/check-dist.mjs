@@ -36,8 +36,9 @@ for (const { w, url, html } of pages) {
   const t = strings(lang.code);
   const tags = html.match(/<[a-zA-Z][^>]*>/g) ?? [];
   if (count(html, /<h1[\s>]/g) !== 1) fail(w, `expected one h1, found ${count(html, /<h1[\s>]/g)}`);
-  unique(titles, html.match(/<title>([^<]*)<\/title>/)?.[1], w, 'title');
-  unique(descs, html.match(/<meta name="description" content="([^"]*)"/)?.[1], w, 'description');
+  const holding = url.startsWith('/coming-soon/'); // stand-ins shown to the public before launch (worker/index.js)
+  if (!holding) unique(titles, html.match(/<title>([^<]*)<\/title>/)?.[1], w, 'title');
+  if (!holding) unique(descs, html.match(/<meta name="description" content="([^"]*)"/)?.[1], w, 'description');
   if (!html.includes(`<link rel="canonical" href="${SITE.url}/`)) fail(w, `no canonical URL on ${SITE.url}`);
   if (!html.includes(`<html lang="${lang.lang}" dir="${lang.dir}"`)) fail(w, `page must carry lang="${lang.lang}" dir="${lang.dir}"`);
   if (/\shreflang=|rel="alternate"/.test(html)) fail(w, 'alternate-language tag present');
@@ -58,7 +59,8 @@ for (const { w, url, html } of pages) {
   for (const m of html.matchAll(/\s(?:href|src)="(\/[^"#?]*)(?:[#?][^"]*)?"/g)) if (!m[1].startsWith('//') && !exists(m[1])) fail(w, `internal link does not resolve: ${m[1]}`);
 
   const footer = html.match(/<footer[\s\S]*<\/footer>/)?.[0] ?? '';
-  for (const n of ['/about/', '/corrections/', '/contact/']) if (!footer.includes(`href="${prefix(lang.code)}${n}"`)) fail(w, `footer link to ${n} missing`);
+  if (holding) for (const m of html.matchAll(/<a [^>]*href="(\/[^"]*)"/g)) if (!['/', '/privacy/'].includes(m[1])) fail(w, `a page shown before launch must not link to ${m[1]}`);
+  if (!holding) for (const n of ['/about/', '/corrections/', '/contact/']) if (!footer.includes(`href="${prefix(lang.code)}${n}"`)) fail(w, `footer link to ${n} missing`);
   if (!footer.includes(t.ai_use_statement)) fail(w, 'the footer must carry the full AI-use statement');
   if (html.split(t.brought_by).length !== 2) fail(w, 'the "Brought to you by" line must appear exactly once');
   const ticks = count(html, /class="tick"/g);

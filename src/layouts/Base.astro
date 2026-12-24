@@ -5,14 +5,15 @@ import sansRegular from '../fonts/IBMPlexSans-Regular-Latin1.woff2?url';
 import sansSemiBold from '../fonts/IBMPlexSans-SemiBold-Latin1.woff2?url';
 import { SITE, INDEXABLE, themeColor } from '../lib/site.mjs';
 import { language, strings, localUrl } from '../lib/i18n.mjs';
-const { code, title, description, path, noindex = false, jsonLd = null, current = null, front = false } = Astro.props;
+const { code, title, description, path, noindex = false, jsonLd = null, current = null, front = false, holding = false } = Astro.props;
 const lang = language(code);
 const t = strings(code);
 const u = (p) => localUrl(code, p);
 const robots = noindex || !INDEXABLE ? 'noindex, nofollow' : null;
 const Heading = front ? 'h1' : Fragment; // the wordmark link is the h1 on Home only (spec 1.4, rule 1)
 const nav = [['archive', '/archive/', t.nav_archive], ['about', '/about/', t.nav_about]];
-const foot = [['/about/', t.nav_about], ['/corrections/', t.nav_corrections], ['/contact/', t.nav_contact], ['/privacy/', t.nav_privacy]];
+// holding: the pages the public sees before launch, which link to nothing but each other.
+const foot = holding ? [['/privacy/', t.nav_privacy]] : [['/about/', t.nav_about], ['/corrections/', t.nav_corrections], ['/contact/', t.nav_contact], ['/privacy/', t.nav_privacy]];
 ---
 <!doctype html>
 <html lang={lang.lang} dir={lang.dir}>
@@ -43,11 +44,13 @@ const foot = [['/about/', t.nav_about], ['/corrections/', t.nav_corrections], ['
     <header class="site-header">
       <div class="wrap">
         <Heading><a class="brand" href={u('/')}><img src="/brand/logo/wordmark.svg" alt={t.site_name} width="687" height="92" /></a></Heading>
-        <nav aria-label={t.nav_label}>
-          <ul class="nav">
-            {nav.map(([key, href, label]) => <li><a href={u(href)} aria-current={current === key ? 'page' : undefined}>{label}</a></li>)}
-          </ul>
-        </nav>
+        {!holding && (
+          <nav aria-label={t.nav_label}>
+            <ul class="nav">
+              {nav.map(([key, href, label]) => <li><a href={u(href)} aria-current={current === key ? 'page' : undefined}>{label}</a></li>)}
+            </ul>
+          </nav>
+        )}
         {front && <p class="strapline">{t.strapline}</p>}
       </div>
     </header>

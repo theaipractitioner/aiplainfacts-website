@@ -1,0 +1,6 @@
+---
+// What the public sees at /privacy/ until launch (worker/index.js): the same words, without links to the other pages.
+import TextPage from '../../components/TextPage.astro';
+import { DEFAULT_LANG } from '../../lib/i18n.mjs';
+---
+<TextPage code={DEFAULT_LANG} name="privacy" holding={true} />

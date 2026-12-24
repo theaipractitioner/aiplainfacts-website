@@ -1,0 +1,17 @@
+---
+// What the public sees at / until launch (worker/index.js).
+import Base from '../../layouts/Base.astro';
+import { DEFAULT_LANG, strings } from '../../lib/i18n.mjs';
+const t = strings(DEFAULT_LANG);
+---
+<Base code={DEFAULT_LANG} title={t.empty_title} description={t.empty_text} path="/" front={true} holding={true} noindex={true}>
+  <div class="home">
+    <div class="main">
+      <div class="empty">
+        <h2>{t.empty_title}</h2>
+        <p>{t.empty_text}</p>
+        <p>{t.empty_note}</p>
+      </div>
+    </div>
+  </div>
+</Base>
