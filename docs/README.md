@@ -27,6 +27,9 @@ Cloudflare Workers static assets, Free plan. Read 23 December 2026: 3,000 build 
 Planning default: five batches a day, up to 155 live builds a month, or 310 with one preview each.
 `.github/workflows/midnight.yml` asks for a rebuild at 00:07 ICT once the deploy hook is saved as the repository secret `CLOUDFLARE_DEPLOY_HOOK`.
 
+## Domain
+`docs/dns-records.txt` holds the DNS records and redirect settings for aiplainfacts.com. Update it after any DNS change.
+
 ## Before launch
 - Change `Content-Security-Policy-Report-Only` to `Content-Security-Policy` in `public/_headers`.
 - HSTS is short on purpose.
