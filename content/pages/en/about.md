@@ -18,7 +18,7 @@ Each story is about something that has happened, and says who said it.
 
 Every story lists its sources, each with the source's own date or "date unknown". The story is checked against those sources before it is considered for publication.
 
-Tim Parkin approves the exact version that is published. Nothing is published without that approval.
+The human editorial team approves the exact version that is published. Nothing is published without that approval.
 
 The published date is when the story went live. If a story is changed later, the page also shows the date it was updated.
 

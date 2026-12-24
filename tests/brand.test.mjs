@@ -41,7 +41,7 @@ test('colours, font names, inline styles and fixed words are caught', () => {
 test('the approved wording is unchanged (book A2, A8, A9)', () => {
   const t = JSON.parse(fs.readFileSync('i18n/en.json', 'utf8'));
   assert.equal(t.strapline, 'AI news, plainly explained.');
-  assert.equal(t.checked_sentence, 'Checked against named sources. Approved by Tim Parkin before publication.');
+  assert.equal(t.checked_sentence, 'Checked against named sources. Approved by the human editorial team before publication.');
   assert.equal(t.ai_use_statement, 'AI Plain Facts stories are prepared with the help of AI tools. Each story is checked against named sources, and the human editorial team approves every story before it is published. We explain what happened and who said it. We do not offer opinion.');
   assert.equal(t.corrections_empty, 'No corrections or withdrawals so far.');
 });

@@ -23,7 +23,7 @@
   "updated": "Updated: {datetime}",
   "where": "Where: {place}",
   "checked": "Checked",
-  "checked_sentence": "Checked against named sources. Approved by Tim Parkin before publication.",
+  "checked_sentence": "Checked against named sources. Approved by the human editorial team before publication.",
   "sources": "Sources",
   "source_line": "{publisher}, {title}",
   "date_unknown": "date unknown",
