@@ -14,7 +14,7 @@ const seeAll = latestDay && (latestDay === ictDay(Date.now()) ? t.see_all_today 
 ---
 <Base code={code} title={page.title} description={page.description} path="/" front={true}>
   <div class="home">
-    <p class="intro">{page.text}</p>
+    {lead && <p class="intro">{page.text}</p>}
     <div class="main">
       {lead ? (
         <>
@@ -35,6 +35,7 @@ const seeAll = latestDay && (latestDay === ictDay(Date.now()) ? t.see_all_today 
         <div class="empty">
           <h2>{t.empty_title}</h2>
           <p>{t.empty_text}</p>
+          <p>{t.empty_note}</p>
           <p><a href={localUrl(code, '/about/')}>{t.how_we_work}</a></p>
         </div>
       )}
