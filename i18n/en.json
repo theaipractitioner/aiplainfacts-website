@@ -19,7 +19,7 @@
   "how_we_work": "How we work",
   "empty_title": "Coming Soon",
   "empty_text": "AI Plain Facts will explain AI news in plain words. Each story will say what happened and who said it, with named sources you can check for yourself. We explain the news. We do not offer opinion.",
-  "empty_note": "Over the next few days we will start to publish stories. Each one has to be tested first.",
+  "empty_note": "Over the next few days we will start to publish stories and continue with our testing before we officially launch in early 2027.",
   "published": "Published: {datetime}",
   "updated": "Updated: {datetime}",
   "where": "Where: {place}",
