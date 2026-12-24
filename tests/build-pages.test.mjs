@@ -10,7 +10,7 @@ test('A18: with no stories, every page shows its empty state', () => {
   const b = build('empty', (d) => makeData(d));
   ok(b.check());
   assert.match(b.read('index.html'), /Coming Soon/);
-  assert.match(b.read('index.html'), /before we officially launch in early 2027\./);
+  assert.match(b.read('index.html'), /will officially launch in early 2027\./);
   assert.doesNotMatch(b.read('index.html'), /See all|Browse the archive/);
   assert.equal(b.read('index.html').split('How we work').length, 2);
   assert.match(b.read('archive/index.html'), /No stories have been published yet/);

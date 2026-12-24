@@ -34,3 +34,10 @@ Planning default: five batches a day, up to 155 live builds a month, or 310 with
 - Change `Content-Security-Policy-Report-Only` to `Content-Security-Policy` in `public/_headers`.
 - HSTS is short on purpose.
 - The privacy page has not been reviewed by a lawyer.
+
+## Before launch: what the public sees
+
+- `worker/index.js` runs first on every request. Until launch, aiplainfacts.com shows only Coming Soon (`/`) and Privacy (`/privacy/`). Every other address goes back to `/`.
+- The full site is served only on the `workers.dev` test and preview addresses, behind a Cloudflare Access sign-in.
+- The words come from the same places as the full site: `empty_*` in `i18n/en.json` and `content/pages/en/privacy.md`.
+- To launch, once the launch tests have passed and Tim has said so: set `LAUNCHED` to `"1"` in `wrangler.jsonc`, and set `AIPF_INDEXABLE=1` for the live build.
