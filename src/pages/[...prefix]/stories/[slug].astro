@@ -4,7 +4,8 @@ import tick from '../../../assets/tick.svg?raw';
 import { SITE } from '../../../lib/site.mjs';
 import { language, languagePaths, strings, localUrl, storyUrl, formatIct, formatDate, fill } from '../../../lib/i18n.mjs';
 import { publishedStories } from '../../../lib/stories.mjs';
-import { renderMarkdown } from '../../../lib/pages.mjs';
+import { creditNames } from '../../../lib/sources.mjs';
+import { renderStory } from '../../../lib/pages.mjs';
 export const getStaticPaths = () =>
   languagePaths().flatMap(({ params, props }) => publishedStories(props.code).map((story) => ({ params: { ...params, slug: story.slug }, props: { ...props, story } })));
 const { code, story: s } = Astro.props;
@@ -12,6 +13,7 @@ const t = strings(code);
 const { lang } = language(code);
 const when = (iso) => formatIct(t, lang, iso);
 const parts = (text) => text.split('{datetime}');
+const credit = t.reported_by.split('{names}');
 const sourceDate = (d) => (d === 'unknown' ? t.date_unknown : /^\d{4}-\d{2}-\d{2}$/.test(d) ? formatDate(t, lang, d) : d);
 
 const org = { '@type': 'Organization', name: SITE.name, url: SITE.url };
@@ -41,6 +43,8 @@ const jsonLd = s.withdrawn ? null : {
       </div>
     ) : (
       <>
+        <p class="standfirst">{s.description}</p>
+        <p class="credit">{credit[0]}<span class="names">{creditNames(t, s.sources)}</span>{credit[1]}</p>
         <p class="meta">{parts(t.published)[0]}<time datetime={s.published}>{when(s.published)}</time>{parts(t.published)[1]}</p>
         {s.updated && <p class="meta">{parts(t.updated)[0]}<time datetime={s.updated}>{when(s.updated)}</time>{parts(t.updated)[1]}</p>}
         <p class="meta">{fill(t.where, { place: s.where })}</p>
@@ -48,7 +52,7 @@ const jsonLd = s.withdrawn ? null : {
           <span class="tick"><Fragment set:html={tick.trim()} />{t.checked}</span>
           <p>{t.checked_sentence} <a href={localUrl(code, '/about/')}>{t.how_we_work}</a></p>
         </div>
-        <div class="body" set:html={renderMarkdown(s.body)} />
+        <div class="body" set:html={renderStory(s.body, t.what_next)} />
         {s.correction && (
           <div class="notice" role="note">
             <p class="label">{t.correction} <time class="when" datetime={s.updated}>{when(s.updated)}</time></p>

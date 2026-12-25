@@ -4,11 +4,18 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-// The approved copy cited in specification v0.6, 1.4. The record must agree with it.
+// The approved copies cited in specification v0.9, 1.4: the main book, and its addition. The record must agree with both.
 const APPROVED = {
-  version: 'v1.3',
-  sha256: 'fd732492e7cc3b8562baeb9ea2652c4e3993c9585d72c8d5b68da6da6f2715c7',
-  artwork_list_sha256: '2166d72d7f765f2cd4dc60a838685704af214a67d0dd3ff9862a59b1e2ba0ece',
+  main: {
+    version: 'v1.3',
+    sha256: 'fd732492e7cc3b8562baeb9ea2652c4e3993c9585d72c8d5b68da6da6f2715c7',
+    artwork_list_sha256: '2166d72d7f765f2cd4dc60a838685704af214a67d0dd3ff9862a59b1e2ba0ece',
+  },
+  addition: {
+    version: 'v1.4',
+    sha256: 'ac83f00a299f28e7cf42d353aff8dc8285c1e7cce5eac1c4f0507f12c9e927cc',
+    artwork_list_sha256: '467d6f528830dea8032761fe6db167bc5941a5df2a18f5c7217b390766aabd8a',
+  },
 };
 const THEME = 'src/styles/tokens.css';
 const NAMED = 'white|black|red|green|blue|gr[ae]y|silver|navy|teal|orange|yellow|purple|pink|brown|gold';
@@ -24,14 +31,17 @@ export function checkRecord(root = process.cwd(), { indexable = process.env.AIPF
   let r;
   try { r = loadRecord(root); } catch { return ['brand/brand-source.json: missing or unreadable']; }
   const w = 'brand/brand-source.json';
-  if (!r.version || !/^[0-9a-f]{64}$/.test(r.sha256 ?? '')) fail(w, 'must name a brand book version and hash');
-  if (!String(r.path ?? '').startsWith('Cowork OS/')) fail(w, 'the book path must start at Cowork OS/');
-  if (indexable) {
-    if (r.status !== 'APPROVED' || /draft/i.test(`${r.version} ${r.path}`)) fail(w, 'names a draft or unapproved brand book, so the site cannot go public');
-    for (const [k, v] of Object.entries(APPROVED)) if (r[k] !== v) fail(w, `${k} does not match the approved brand book`);
+  for (const [part, b] of [['main', r], ['addition', r.addition ?? {}]]) {
+    if (!b.version || !/^[0-9a-f]{64}$/.test(b.sha256 ?? '')) fail(w, `must name a brand book version and hash (${part})`);
+    if (!String(b.path ?? '').startsWith('Cowork OS/')) fail(w, `the book path must start at Cowork OS/ (${part})`);
+    const list = path.join(root, String(b.artwork_list));
+    if (!fs.existsSync(list) || sha256(list) !== b.artwork_list_sha256) fail(String(b.artwork_list), 'missing, or does not match the record');
+    if (!indexable) continue;
+    if (b.status !== 'APPROVED' || /draft/i.test(`${b.version} ${b.path}`)) fail(w, `names a draft or unapproved brand book, so the site cannot go public (${part})`);
+    for (const [k, v] of Object.entries(APPROVED[part])) if (b[k] !== v) fail(w, `${k} does not match the approved brand book (${part})`);
   }
   const listFile = path.join(root, 'brand/SHA256SUMS.txt');
-  if (!fs.existsSync(listFile) || sha256(listFile) !== r.artwork_list_sha256) { fail('brand/SHA256SUMS.txt', 'missing, or does not match the record'); return errors; }
+  if (!fs.existsSync(listFile)) return errors;
   const book = Object.fromEntries(fs.readFileSync(listFile, 'utf8').trim().split('\n').map((l) => [l.slice(66).trim(), l.slice(0, 64)]));
   for (const { source, file, sha256: want } of r.files ?? []) {
     if (book[source] !== want) fail(file, `recorded hash differs from the book's own list (${source})`);
@@ -81,5 +91,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   const r = loadRecord();
-  console.log(`brand checks passed (${r.book} ${r.version} ${r.status}, ${r.files.length} files)`);
+  console.log(`brand checks passed (${r.book} ${r.version} ${r.status} with ${r.addition.version} ${r.addition.status}, ${r.files.length} files)`);
 }

@@ -1,4 +1,4 @@
-/* The book stylesheet (Brand Book v1.3 APPROVED, css/launch-theme-reference.css). Colours and font names are in tokens.css. */
+/* The book stylesheet (Brand Book v1.3 APPROVED, css/launch-theme-reference.css, with v1.4 APPROVED, css/v1.4-additions-reference.css). Colours and font names are in tokens.css. */
 :root{--pad:20px}
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;background:var(--white)}
@@ -35,7 +35,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--cobalt);outline-off
 .links a{display:inline-flex;align-items:center;min-height:44px}
 .home{grid-template-areas:"intro" "main" "links"}
 .lead{background:var(--grey);border-left:4px solid var(--cobalt);padding:20px 20px 24px}
-.lead h2{margin:8px 0 12px;font:600 30px/36px var(--sans);letter-spacing:-.02em}
+.lead h2{margin:0 0 12px;font:600 30px/36px var(--sans);letter-spacing:-.02em}
 .lead h2 a{color:var(--ink);text-decoration:none}
 .lead h2 a:hover,.row h2 a:hover,.row h3 a:hover{color:var(--ink);text-decoration:underline;text-decoration-color:var(--cobalt);text-decoration-thickness:2px;text-underline-offset:4px}
 .list-head{margin:32px 0 0;padding-top:12px;border-top:3px solid var(--ink)}
@@ -74,6 +74,17 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--cobalt);outline-off
 .sources ol{margin:12px 0 0;padding-left:20px}
 .sources li{margin:0 0 12px;font:400 16px/24px var(--sans)}
 .day-count{margin:0 0 8px;color:var(--slate)}
+/* v1.4, A14 to A16: standfirst, credit line, "What happens next" */
+.page .standfirst{margin:0;max-width:720px;color:var(--ink);font:400 20px/30px var(--sans)}
+.lead .standfirst{margin:0 0 12px;color:var(--ink);font:400 18px/28px var(--sans)}
+.page .credit{margin:12px 0 16px;color:var(--slate);font:400 16px/24px var(--sans)}
+.page .credit .names{font-weight:600}
+.body .next{margin-top:40px}
+.body .next h2{margin:0 0 12px}
+.body .next p:last-child,.body .next ul:last-child{margin-bottom:0}
+.body .next ul{margin:0 0 20px;padding-left:24px}
+.body .next li{margin:0 0 12px;padding-left:0}
+.body .next li:last-child{margin-bottom:0}
 /* 404 */
 .nf p{margin:0 0 16px;font:400 18px/28px var(--sans)}
 /* footer */
@@ -93,7 +104,10 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--cobalt);outline-off
   .intro{margin:0 0 8px;font-size:20px;line-height:30px}
   .links{margin:0}
   .lead{padding:32px 32px 36px}
-  .lead h2{font-size:44px;line-height:52px;margin:12px 0 16px}
+  .lead h2{font-size:44px;line-height:52px;margin:0 0 16px}
+  .page .standfirst{font-size:22px;line-height:32px}
+  .lead .standfirst{margin:0 0 16px;font-size:20px;line-height:30px}
+  .body .next{margin-top:48px}
   .row h2,.row h3{font-size:20px;line-height:28px}
   .page{padding-block:40px 80px}
   .page h1{font-size:48px;line-height:56px;margin:12px 0 20px}
@@ -101,7 +115,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--cobalt);outline-off
   .site-footer .wrap{display:block}
 }
 /* Additions the specification needs, using only values from the book. */
-h1,h2,h3,.sources a,.body a{overflow-wrap:anywhere} /* spec 1.4, rule 8 */
+h1,h2,h3,.standfirst,.credit,.sources a,.body a{overflow-wrap:anywhere} /* spec 1.4, rule 8 */
 .ruled{margin-top:16px;border-top:3px solid var(--ink)} /* A7, day page: 3 px ink rule above the list */
 .month{margin:32px 0 0;font:600 24px/32px var(--sans);letter-spacing:-.01em} /* A7, archive month: 24 px sub-heading */
 .brand{margin:-12px 0;padding:12px 0} /* tap area of at least 44 px (A6); the header looks the same */

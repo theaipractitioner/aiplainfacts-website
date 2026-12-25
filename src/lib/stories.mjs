@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import YAML from 'yaml';
 import { dataRoot, enabledLanguages } from './i18n.mjs';
+import { publisherNames } from './sources.mjs';
 
 export const ISO_ICT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+07:00$/;
 
@@ -57,8 +58,7 @@ export const loadFrontPage = (root = process.cwd()) => JSON.parse(fs.readFileSyn
 export const dayOf = (iso) => iso.slice(0, 10); // stored times are already ICT
 export const ictDay = (ms) => new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 10);
 
-const normPublisher = (s) => String(s ?? '').normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ');
-export const publisherCount = (s) => new Set((s.sources ?? []).map((x) => normPublisher(x.publisher))).size;
+export const publisherCount = (s) => publisherNames(s.sources).length;
 
 // The one fixed order (spec 5.8): rank, newest published, number of source publishers, slug.
 export function fixedOrder(a, b) {

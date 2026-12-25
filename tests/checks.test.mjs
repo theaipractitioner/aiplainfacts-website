@@ -82,7 +82,7 @@ test('ledger order: seq has no gaps, path matches, first entry is New', () => {
   has(run(root(t, { ledger: [entry(t, { seq: 2 })] })), 'seq must run');
   has(run(root(t, { ledger: [entry(t, { slug: 'other' })] })), 'equal the path');
   has(run(root(t, { ledger: [entry(t, { kind: 'Correction' })] })), 'must be New');
-  has(run(root(t, { ledger: [entry(t, { publisher: 'Someone Else' })] })), 'publisher');
+  for (const publisher of ['Someone Else', 'Claude Code']) has(run(root(t, { ledger: [entry(t, { publisher })] })), 'publisher must be The AI Practitioner');
   has(run(root(t, { ledger: [entry(t, { decided_at: '2026-12-21T09:00:00+07:00' })] })), 'decided_at');
   has(run(root(null, { edit: (d) => { fs.mkdirSync(`${d}/ledger/en`, { recursive: true }); fs.writeFileSync(`${d}/ledger/en/ghost.json`, JSON.stringify([entry(t, { slug: 'ghost' })])); } })), 'no story file');
 });

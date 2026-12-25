@@ -25,6 +25,12 @@ test('a live build fails on a draft book or a different hash', () => {
   assert.deepEqual(checkRecord(copy((r) => { r.status = 'DRAFT'; }), { indexable: false }), []);
   has(checkRecord(copy((r) => { r.sha256 = 'a'.repeat(64); }), { indexable: true }), 'does not match the approved');
 });
+test('the addition, v1.4, is held to the same rule', () => {
+  has(checkRecord(copy((r) => { r.addition.status = 'DRAFT'; }), { indexable: true }), 'draft or unapproved');
+  has(checkRecord(copy((r) => { r.addition.sha256 = 'a'.repeat(64); }), { indexable: true }), 'does not match the approved');
+  has(checkRecord(copy((r) => { delete r.addition; })), 'version and hash (addition)');
+  has(checkRecord(copy((r, d) => fs.appendFileSync(`${d}/brand/SHA256SUMS-v1.4.txt`, ' '))), 'does not match the record');
+});
 test('changed, missing or unlisted artwork fails', () => {
   has(checkRecord(copy((r, d) => fs.appendFileSync(`${d}/public/brand/logo/wordmark.svg`, ' '))), 'approved hash');
   has(checkRecord(copy((r, d) => fs.rmSync(`${d}/src/fonts/LICENSE.txt`))), 'missing');
@@ -43,5 +49,8 @@ test('the approved wording is unchanged (book A2, A8, A9)', () => {
   assert.equal(t.strapline, 'AI news, plainly explained.');
   assert.equal(t.checked_sentence, 'Checked against named sources. Approved by the human editorial team before publication.');
   assert.equal(t.ai_use_statement, 'AI Plain Facts stories are prepared with the help of AI tools. Each story is checked against named sources, and the human editorial team approves every story before it is published. We explain what happened and who said it. We do not offer opinion.');
+  assert.equal(t.what_next, 'What happens next');
+  assert.doesNotMatch(JSON.stringify(t), /top story/i);
+  assert.match(fs.readFileSync('content/pages/en/about.md', 'utf8'), /The human editorial team approves the exact version that is published\. Nothing is published without that approval\./);
   assert.equal(t.corrections_empty, 'No corrections or withdrawals so far.');
 });
