@@ -24,11 +24,11 @@ test('live, corrected and withdrawn pages; a hidden withdrawal is caught', () =>
   ]));
   ok(b.check());
   const c = b.read('stories/corrected/index.html');
-  const order = ['<h1>', 'Published: ', 'Updated: ', 'Where: ', 'class="tick"', 'class="body"', '>Correction ', '>Sources<', 'Brought to you by'];
+  const order = ['<h1>', 'class="standfirst"', 'Reported by ', 'Published: ', 'Updated: ', 'Where: ', 'class="tick"', 'class="body"', '>Correction ', '>Sources<', 'Brought to you by'];
   assert.deepEqual(order.map((x) => c.indexOf(x)), order.map((x) => c.indexOf(x)).toSorted((a, z) => a - z));
   assert.ok(order.every((x) => c.includes(x)));
   const w = b.read('stories/gone/index.html');
-  assert.doesNotMatch(w, /class="tick"|A heading|Fixture source/);
+  assert.doesNotMatch(w, /class="tick"|class="standfirst"|Reported by|A heading|Fixture source/);
   assert.doesNotMatch(b.read('sitemap-site.xml') + b.read('news-sitemap.xml'), /stories\/gone/);
   const file = path.join(b.out, 'stories/gone/index.html');
   fs.writeFileSync(file, w.replace(' data-withdrawn', ''));

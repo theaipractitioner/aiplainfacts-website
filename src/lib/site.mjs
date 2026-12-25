@@ -6,8 +6,8 @@ export const SITE = {
   name: 'AI Plain Facts',
   url: 'https://aiplainfacts.com',
   publisherUrl: 'https://theaipractitioner.ai',
-  // The publisher Tim named for the "AI Plain Facts website" channel (Q2, Option A).
-  namedPublisher: 'Claude Code',
+  // The publisher Tim named for the "AI Plain Facts website" channel (Q2, 25 December 2026).
+  namedPublisher: 'The AI Practitioner',
   utcOffset: '+07:00',
   publisherLogo: '/brand/icons/publisher-logo-512x512.png',
   shareImage: '/brand/share/default-share-1200x630.png',

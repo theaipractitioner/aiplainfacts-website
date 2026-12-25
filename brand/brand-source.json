@@ -9,6 +9,18 @@
   "artwork_path": "Cowork OS/Marketing/News Publications Brand/AI_Plain_Facts_Brand_Book_v1.3_APPROVED_artwork/",
   "artwork_list": "brand/SHA256SUMS.txt",
   "artwork_list_sha256": "2166d72d7f765f2cd4dc60a838685704af214a67d0dd3ff9862a59b1e2ba0ece",
+  "addition": {
+    "book": "AI Plain Facts Brand Book",
+    "version": "v1.4",
+    "status": "APPROVED",
+    "approved_by": "Tim Parkin",
+    "approved_at": "2026-12-25T10:07:00+07:00",
+    "path": "Cowork OS/Marketing/News Publications Brand/AI_Plain_Facts_Brand_Book_v1.4_APPROVED.docx",
+    "sha256": "ac83f00a299f28e7cf42d353aff8dc8285c1e7cce5eac1c4f0507f12c9e927cc",
+    "artwork_path": "Cowork OS/Marketing/News Publications Brand/AI_Plain_Facts_Brand_Book_v1.4_APPROVED_artwork/",
+    "artwork_list": "brand/SHA256SUMS-v1.4.txt",
+    "artwork_list_sha256": "467d6f528830dea8032761fe6db167bc5941a5df2a18f5c7217b390766aabd8a"
+  },
   "files": [
     {
       "source": "fonts/IBMPlexMono-Medium-Latin1.woff2",

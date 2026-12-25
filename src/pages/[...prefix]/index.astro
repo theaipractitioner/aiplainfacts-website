@@ -19,8 +19,8 @@ const seeAll = latestDay && (latestDay === ictDay(Date.now()) ? t.see_all_today 
       {lead ? (
         <>
           <article class="lead">
-            <p class="label">{t.top_story}</p>
             <h2><a href={storyUrl(code, lead.slug)}>{lead.headline}</a></h2>
+            <p class="standfirst">{lead.description}</p>
             <Meta code={code} story={lead} />
           </article>
           {rest.length > 0 && (

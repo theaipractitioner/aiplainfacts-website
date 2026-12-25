@@ -4,6 +4,7 @@ import path from 'node:path';
 import { SITE, INDEXABLE, FILE_LIMIT, PAGE_WEIGHT_LIMIT, NEWS_SITEMAP_MAX } from '../src/lib/site.mjs';
 import { loadLanguages, enabledLanguages, strings, prefix, storyUrl } from '../src/lib/i18n.mjs';
 import { allEnabledStories } from '../src/lib/stories.mjs';
+import { creditNames } from '../src/lib/sources.mjs';
 import { loadRecord, sha256 } from './check-brand.mjs';
 
 const dist = path.resolve(process.cwd(), process.env.AIPF_OUT_DIR || 'dist');
@@ -23,6 +24,11 @@ const enabled = enabledLanguages();
 const langOf = (url) => enabled.find((l) => prefix(l.code) && url.startsWith(`${prefix(l.code)}/`)) ?? enabled.find((l) => !prefix(l.code));
 const stories = allEnabledStories();
 const liveUrls = new Set(stories.filter((s) => !s.withdrawn).map((s) => storyUrl(s.code, s.slug)));
+
+// What a reader sees: tags removed, entities decoded.
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const seen = (html) => html.replace(/<[^>]+>/g, '').replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (m, d, x, n) => (d ? String.fromCodePoint(d) : x ? String.fromCodePoint(parseInt(x, 16)) : ENT[n] ?? m));
+const classed = (html, c) => [...html.matchAll(new RegExp(`<p class="${c}">([\\s\\S]*?)</p>`, 'g'))].map((m) => m[1]);
 
 const titles = new Map();
 const descs = new Map();
@@ -65,6 +71,24 @@ for (const { w, url, html } of pages) {
   if (html.split(t.brought_by).length !== 2) fail(w, 'the "Brought to you by" line must appear exactly once');
   const ticks = count(html, /class="tick"/g);
   if (ticks !== (liveUrls.has(url) ? 1 : 0)) fail(w, ticks ? 'the Checked tick is only for live story pages' : 'a live story page must show the Checked tick once');
+  // Tim's decision of 25 December 2026: public wording says "the human editorial team" (book v1.4, A19 and A20).
+  if (html.includes('Tim Parkin')) fail(w, 'names Tim Parkin, which no public page does');
+
+  // Standfirst and credit line (spec 3.5, 5.8; book v1.4, A14 and A15).
+  const story = stories.find((s) => !s.withdrawn && storyUrl(s.code, s.slug) === url);
+  const card = html.match(/<article class="lead">[\s\S]*?<\/article>/)?.[0];
+  const stands = classed(html, 'standfirst');
+  const credits = classed(html, 'credit');
+  if (stands.length !== (story || card ? 1 : 0)) fail(w, 'the standfirst belongs once on a live story page and in the lead card, and nowhere else');
+  if (credits.length !== (story ? 1 : 0)) fail(w, 'the "Reported by" line belongs once on a live story page, and nowhere else');
+  if (card && (!classed(card, 'standfirst').length || /class="label/.test(card))) fail(w, 'the lead card shows its standfirst and carries no label');
+  if (story && stands.length === 1 && credits.length === 1) {
+    if (seen(stands[0]) !== story.description) fail(w, 'the standfirst differs from the description');
+    if (seen(credits[0]) !== t.reported_by.replace('{names}', () => creditNames(t, story.sources))) fail(w, 'the "Reported by" line differs from the Sources list');
+    if (/<a\b/.test(stands[0] + credits[0])) fail(w, 'the standfirst and the "Reported by" line carry no link');
+    const at = ['<h1', 'class="standfirst"', 'class="credit"', '<p class="meta"', 'class="tick"', 'class="body"', 'class="sources"'].map((x) => html.indexOf(x, html.indexOf('<main')));
+    if (at.some((x, i) => x < 0 || (i && x < at[i - 1]))) fail(w, 'the parts of the story page are out of order (3.5)');
+  }
 }
 
 // Withdrawn pages are found by a stable marker, and every withdrawn story must be found.

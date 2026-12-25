@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { SITE, INDEXABLE } from '../src/lib/site.mjs';
 import { loadStories, loadLedger, loadFrontPage, publishedStories, strayStoryFiles, frontPage, ictDay, ISO_ICT } from '../src/lib/stories.mjs';
 import { DEFAULT_LANG, dataRoot, loadLanguages, strings } from '../src/lib/i18n.mjs';
+import { headings } from '../src/lib/pages.mjs';
+import { loadLeadOnly, isLeadOnly, leadOnlyInText, leadOnlyInUrl } from '../src/lib/sources.mjs';
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -25,6 +27,33 @@ const LANG_FIELDS = ['code', 'lang', 'name', 'native_name', 'dir', 'script', 'wa
 const TRANSLATION_FIELDS = ['translation_of', 'translation_source_sha256', 'translation_method', 'translation_check'];
 const HASHES = ['approved_fingerprint', 'approved_docx_sha256', 'content_sha256'];
 const badDate = (v) => typeof v !== 'string' || !ISO_ICT.test(v) || Number.isNaN(Date.parse(v));
+
+// Explaining importance is a view, so these sections do not exist on this site (spec 3.5).
+const BANNED_HEADINGS = ['why it matters', 'key facts', 'background'];
+const plainHeading = (s) => s.normalize('NFKC').replace(/[\u2018\u2019]/g, "'").replace(/[\s:.!?]+$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+export function checkHeadings(body, next, fail) {
+  const { list, top } = headings(body);
+  for (const h of list) if (BANNED_HEADINGS.includes(plainHeading(h.text))) fail(`the heading "${h.text}" is not allowed (3.5)`);
+  const found = list.filter((h) => plainHeading(h.text) === plainHeading(next));
+  if (!found.length) return;
+  if (found.length > 1) fail(`"${next}" may appear only once`);
+  const h = found.at(-1);
+  if (h.text !== next || h.depth !== 2 || h.index < 0) fail(`"${next}" must be written exactly so, as a level 2 heading`);
+  if (list.at(-1) !== h) fail(`"${next}" must be the last heading`);
+  if (h.index > -1 && !top.slice(h.index + 1).some((x) => !['space', 'hr', 'def'].includes(x.type))) fail(`"${next}" has no text under it`);
+}
+
+function checkLeadOnlyList(root, fail) {
+  const w = 'lead_only.json';
+  let list;
+  try { list = loadLeadOnly(root); } catch { fail(w, 'missing or unreadable'); return []; }
+  if (!Array.isArray(list)) { fail(w, 'must be a list of names'); return []; }
+  const good = list.filter((n) => typeof n === 'string' && n.trim() && !/[@/]|https?:|\b[0-9a-f]{32}\b/i.test(n));
+  if (good.length !== list.length) fail(w, 'must hold names only: no links, addresses, IDs or notes');
+  if (new Set(good).size !== good.length) fail(w, 'names the same source twice');
+  return good;
+}
 
 const keyPaths = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? keyPaths(v, `${p}${k}.`) : [`${p}${k}`]));
 
@@ -86,6 +115,7 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
   const enabled = checkLanguages(root, fail);
   const known = new Set(loadLanguages(root).map((l) => l.code));
   const seenSlugs = new Set();
+  const leadOnly = checkLeadOnlyList(root, fail);
 
   for (const f of strayStoryFiles(root)) fail(`content/stories/${f}`, 'story files must sit in a language folder, content/stories/<lang>/');
 
@@ -113,6 +143,7 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
     if (typeof f.headline === 'string') {
       if (f.headline.length < 10 || f.headline.length > 110) fail(where, 'headline must be 10 to 110 characters');
       if (DATE_IN_HEADLINE.some((r) => r.test(f.headline))) fail(where, 'headline must not contain a date or time');
+      if (/[?\uFF1F]['")\]\u2018\u2019\u201C\u201D\s]*$/.test(f.headline)) fail(where, 'headline must not end in a question mark');
     }
     for (const k of ['published', 'updated', 'withdrawn']) {
       if (f[k] === undefined) continue;
@@ -128,7 +159,11 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
     if (f.edition_label) fail(where, `edition_label "${f.edition_label}": such items are not published here`);
     if ('draft' in f || /^\s*(\[DRAFT\]|DRAFT:)/im.test(st.body)) fail(where, 'draft marker present');
     if (f.approval && !RELEASE.test(f.approval)) fail(where, 'approval must be a DB03 Release ID such as NRL-12');
-    if (typeof f.description === 'string' && /\n./.test(f.description)) fail(where, 'description must be one line');
+    if (typeof f.description === 'string') {
+      if (/[\r\n]/.test(f.description)) fail(where, 'description must be one line');
+      if (!f.description.trim()) fail(where, 'missing description');
+      if (/^\s*#/.test(f.description)) fail(where, 'description must not carry heading marks');
+    }
 
     if (!Array.isArray(f.sources) || f.sources.length < 1) fail(where, 'at least one source is required');
     else
@@ -137,12 +172,29 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
         if (s?.url && !/^https:\/\/[^\s]+$/.test(s.url)) fail(where, `source ${i + 1} url must be https`);
       });
 
+    // Lead Only sources are never listed, named or linked (spec 5.3). A withdrawn story shows only its headline and reason.
+    if (!f.withdrawn) {
+      const named = (what, names) => { for (const n of names) fail(where, `${what} names or links a Lead Only source: ${n}`); };
+      const listed = Array.isArray(f.sources) ? f.sources : [];
+      const lead = listed.filter((s) => isLeadOnly(s?.publisher, leadOnly));
+      for (const s of lead) fail(where, `sources lists a Lead Only source: ${s.publisher}`);
+      if (listed.length && lead.length === listed.length) fail(where, 'no source is left once Lead Only sources are taken out, so the story is held');
+      for (const s of listed) {
+        named('a source title', leadOnlyInText(s?.title, leadOnly));
+        named('a source address', leadOnlyInUrl(s?.url, leadOnly));
+      }
+      for (const k of ['headline', 'description', 'correction']) named(k, leadOnlyInText(f[k], leadOnly));
+      named('the body', leadOnlyInText(st.body, leadOnly));
+      for (const m of st.body.matchAll(/https?:\/\/[^\s)>\]"']+/g)) named('a link in the body', leadOnlyInUrl(m[0], leadOnly));
+    } else for (const n of leadOnlyInText(f.withdrawn_reason, leadOnly)) fail(where, `withdrawn_reason names a Lead Only source: ${n}`);
+
     // Story body: headings, paragraphs and links only.
     const bodyNoCode = st.body.replace(/```[\s\S]*?```/g, '').replace(/`[^`]*`/g, '');
     if (/<\/?[a-zA-Z!][^>]*>/.test(bodyNoCode)) fail(where, 'raw HTML is not allowed in a story body');
     if (/^#\s/m.test(bodyNoCode)) fail(where, 'body must not contain an h1 (the headline is the only h1)');
     for (const m of bodyNoCode.matchAll(/!\[([^\]]*)\]\(/g)) if (!m[1].trim()) fail(where, 'image without alt text');
     if (!st.body.trim()) fail(where, 'empty body');
+    if (enabled.includes(st.folder)) checkHeadings(st.body, strings(st.folder, root).what_next ?? '', (m) => fail(where, m));
 
     // Ledger agreement (spec 3.3).
     const entries = ledger[`${st.folder}/${f.slug}`];

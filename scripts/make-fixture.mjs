@@ -1,12 +1,13 @@
 // Writes clearly marked FIXTURE content to a separate data folder for previews and tests.
 // Never used on the live site: check-stories fails an indexable build that uses AIPF_DATA_DIR.
-//   npm run build:fixture                           four stories: live, corrected, withdrawn, longest headline
+//   npm run build:fixture                           four stories: live (three publishers, "What happens next"), corrected, withdrawn, longest headline
 //   node scripts/make-fixture.mjs --stories 30      a busy day
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { contentHash } from '../src/lib/stories.mjs';
+import { SITE } from '../src/lib/site.mjs';
 
 const h = (s) => crypto.createHash('sha256').update(s).digest('hex');
 export const ict = (ms) => new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 19) + '+07:00';
@@ -26,14 +27,16 @@ export function ledgerEntry(text, over = {}) {
   const get = (k) => text.match(new RegExp(`^${k}: "([^"]*)"`, 'm'))?.[1];
   return {
     lang: get('lang'), slug: get('slug'), seq: 1, release_id: 'NRL-0', approved_fingerprint: h('fp'), approved_docx_sha256: h('docx'),
-    content_sha256: contentHash(text), decided_at: get('published'), publisher: 'Claude Code', kind: 'New', ...over,
+    content_sha256: contentHash(text), decided_at: get('published'), publisher: SITE.namedPublisher, kind: 'New', ...over,
   };
 }
 
 // Copies the real settings, strings and pages, then writes the given stories.
-export function makeData(dir, stories = [], { settings } = {}) {
+export const source = (publisher, over = {}) => ({ publisher, title: `Source from ${publisher}`, url: 'https://example.com/fixture', date: 'unknown', ...over });
+export function makeData(dir, stories = [], { settings, leadOnly } = {}) {
   fs.rmSync(dir, { recursive: true, force: true });
-  for (const p of ['languages.json', 'i18n', 'content/pages', 'content/front-page.json']) fs.cpSync(p, path.join(dir, p), { recursive: true });
+  for (const p of ['languages.json', 'lead_only.json', 'i18n', 'content/pages', 'content/front-page.json']) fs.cpSync(p, path.join(dir, p), { recursive: true });
+  if (leadOnly) fs.writeFileSync(path.join(dir, 'lead_only.json'), JSON.stringify(leadOnly));
   if (settings) fs.writeFileSync(path.join(dir, 'content/front-page.json'), JSON.stringify(settings));
   for (const s of stories) addStory(dir, s);
   return dir;
@@ -60,9 +63,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const now = Date.now();
   const long = 'FIXTURE: the longest headline allowed, one hundred and ten characters, wraps on a small phone without overflow';
   const stories = i > -1 ? busyDay(Number(process.argv[i + 1]), now) : [
-    { slug: 'fixture-live', published: ict(now - 60e3) },
+    { slug: 'fixture-live', published: ict(now - 60e3), sources: ['Fixture Publisher A', 'Fixture Publisher B', 'Fixture Publisher C'].map((p) => source(p)),
+      description: 'This is a test story, not real news. Fixture Company said it will release a test update, and gave a sample figure of 3 changes.',
+      body: `This is a test story, not real news. Nothing here has been approved by anyone.\n\n## A heading\n\nThis is [a test link](https://example.com/) in a second paragraph.\n\n## What happens next\n\nFixture Company says the test update starts on 6th January, 2027.\n\nFixture Publisher B says a second test step will follow on a date it has not yet given.\n` },
     { slug: 'fixture-longest-headline', headline: long, published: ict(now - 120e3), where: 'Cambodia', sources: [{ publisher: 'Fixture Publisher With A Long Name', title: 'A very long source title that has to wrap onto several lines, with Averyveryverylongunbrokenwordthatmustnotoverflowthepage', url: 'https://example.com/long', date: '2026-12-22' }] },
-    { slug: 'fixture-corrected', headline: 'FIXTURE: a test story that was corrected', published: ict(now - 26 * 3600e3), updated: ict(now - 1800e3), correction: 'Test correction: the first version gave the wrong test figure. The figure has been changed.' },
+    { slug: 'fixture-corrected', headline: 'FIXTURE: a test story that was corrected', sources: [source('Fixture Publisher A'), source('Fixture Publisher B')], published: ict(now - 26 * 3600e3), updated: ict(now - 1800e3), correction: 'Test correction: the first version gave the wrong test figure. The figure has been changed.' },
     { slug: 'fixture-withdrawn', headline: 'FIXTURE: a test story that was withdrawn', published: ict(now - 25 * 3600e3), withdrawn: ict(now - 900e3), withdrawn_reason: 'Test reason: this fixture shows how a withdrawn story looks.' },
   ];
   makeData('.fixture', stories);
