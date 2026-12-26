@@ -119,5 +119,5 @@ h1,h2,h3,.standfirst,.credit,.sources a,.body a{overflow-wrap:anywhere} /* spec 
 .ruled{margin-top:16px;border-top:3px solid var(--ink)} /* A7, day page: 3 px ink rule above the list */
 .month{margin:32px 0 0;font:600 24px/32px var(--sans);letter-spacing:-.01em} /* A7, archive month: 24 px sub-heading */
 .brand{margin:-12px 0;padding:12px 0} /* tap area of at least 44 px (A6); the header looks the same */
-.row h2 a,.row h3 a,.sources a{padding-block:4px} /* tap area of at least 24 px (A12); nothing moves */
+.row h2 a,.row h3 a,.sources a,p a:not(.btn),.body li a{padding-block:4px} /* tap area of at least 24 px (A12); nothing moves */
 .notice .label .when{white-space:normal} /* still drops whole under the label, but wraps when text is enlarged to 200% (A13) */
