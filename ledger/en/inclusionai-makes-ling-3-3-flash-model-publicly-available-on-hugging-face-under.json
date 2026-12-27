@@ -1,0 +1,14 @@
+[
+  {
+    "lang": "en",
+    "slug": "inclusionai-makes-ling-3-3-flash-model-publicly-available-on-hugging-face-under",
+    "seq": 1,
+    "release_id": "NRL-7",
+    "approved_fingerprint": "f433be84c1a2ce35222d8ba193e9ed31e3314ca6998fb7d65e588a2c6e8fdcad",
+    "approved_docx_sha256": "fb398292c23d036317c81bf412324a6a3662bf31fb71573f4a69369c80602637",
+    "content_sha256": "600a0e7f59d6f6c4174c9ef395feeb4ecfcc38a24d92b8934e9be752b30e6065",
+    "decided_at": "2026-12-27T15:16:00+07:00",
+    "publisher": "The AI Practitioner",
+    "kind": "New"
+  }
+]
