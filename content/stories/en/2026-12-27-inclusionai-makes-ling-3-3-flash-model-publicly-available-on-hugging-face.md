@@ -1,6 +1,6 @@
 ---
 lang: en
-slug: inclusionai-makes-ling-3-3-flash-model-publicly-available-on-hugging-face-under
+slug: inclusionai-makes-ling-3-3-flash-model-publicly-available-on-hugging-face
 headline: "inclusionAI makes Ling-3.3-flash model publicly available on Hugging Face under MIT licence"
 published: "2026-12-27T15:19:21+07:00"
 where: "China"
