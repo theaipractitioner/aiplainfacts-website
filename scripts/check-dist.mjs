@@ -27,7 +27,8 @@ const liveUrls = new Set(stories.filter((s) => !s.withdrawn).map((s) => storyUrl
 
 // What a reader sees: tags removed, entities decoded.
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-const seen = (html) => html.replace(/<[^>]+>/g, '').replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (m, d, x, n) => (d ? String.fromCodePoint(d) : x ? String.fromCodePoint(parseInt(x, 16)) : ENT[n] ?? m));
+const decode = (s) => s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (m, d, x, n) => (d ? String.fromCodePoint(d) : x ? String.fromCodePoint(parseInt(x, 16)) : ENT[n] ?? m));
+const seen = (html) => decode(html.replace(/<[^>]+>/g, ''));
 const classed = (html, c) => [...html.matchAll(new RegExp(`<p class="${c}">([\\s\\S]*?)</p>`, 'g'))].map((m) => m[1]);
 
 const titles = new Map();
@@ -99,6 +100,8 @@ for (const { w, url, html } of marked) {
   if (liveUrls.has(url)) fail(w, 'a live story shows the withdrawal notice');
   if (!/<meta name="robots" content="noindex/.test(html)) fail(w, 'withdrawn page is not noindex');
   if (/application\/ld\+json|class="body"|class="sources"/.test(html)) fail(w, 'withdrawn page still shows text, sources or article markup');
+  const gone = stories.find((s) => s.withdrawn && storyUrl(s.code, s.slug) === url);
+  if (gone && decode(html).includes(gone.description)) fail(w, 'withdrawn page still carries the standfirst');
   for (const { w: sw, x } of sitemapText) if (x.includes(`${SITE.url}${url}<`)) fail(sw, `lists withdrawn story ${url}`);
 }
 
