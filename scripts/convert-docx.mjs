@@ -4,7 +4,8 @@
 //
 // UNVERIFIED: the layout of the approved DOCX comes from News Publications v0.19, which was not
 // available when this was written. It expects: the first Title or Heading 1 is the headline; a
-// heading called "Sources" starts a list of "Publisher: Title (source date)" items, each a link.
+// heading called "Sources" starts a list of "Publisher: Title (source date)" items, each a link. A heading
+// called "Standfirst", usually after the list, holds the standfirst as one paragraph; it is not story text.
 // Run it on the first real approved DOCX and adjust only the parser if the layout differs.
 //
 // Lead Only sources are left out (spec 5.2, step 4). Bring lead_only.json into step with DB04 first, every time.
@@ -31,13 +32,33 @@ export class Held extends Error {}
 const hold = (why) => { throw new Held(why); };
 const plain = (s) => s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();
 
+// Takes the "Standfirst" section out of the document, so it is never read as story text or as a source.
+// Anything unclear holds the story: the wrong sentence under a headline would otherwise go unnoticed.
+function takeStandfirst(html) {
+  const heads = [...html.matchAll(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/g)];
+  const mine = heads.filter((h) => /^standfirst:?$/i.test(plain(h[2])));
+  if (mine.length > 1) hold('more than one Standfirst section');
+  if (!mine.length) {
+    if (/<(p|li)[^>]*>(?:\s|<[^>]+>)*standfirst\b\s*(?::|<\/)/i.test(html)) hold('"Standfirst" is written as ordinary text, not as a heading');
+    return { rest: html, supplied: undefined };
+  }
+  const start = mine[0].index;
+  const from = start + mine[0][0].length;
+  const end = heads.find((h) => h.index > start)?.index ?? html.length;
+  const section = html.slice(from, end);
+  const paras = [...section.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((m) => plain(m[1].replace(/<br\s*\/?>/g, ' ')).replace(/\s+/g, ' ')).filter(Boolean);
+  if (paras.length !== 1 || plain(section.replace(/<p[^>]*>[\s\S]*?<\/p>/g, ''))) hold('the Standfirst section must be exactly one paragraph');
+  return { rest: html.slice(0, start) + html.slice(end), supplied: paras[0] };
+}
+
 // The approved DOCX, as HTML, becomes the parts of a story file. Nothing is reworded.
 export function readApproved(html, { description, leadOnly = [], whatNext = '' } = {}) {
   const h1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/);
   if (!h1) hold('no headline (Title or Heading 1) in the approved DOCX');
   const headline = plain(h1[1]);
 
-  const rest = html.slice(h1.index + h1[0].length);
+  const { rest, supplied } = takeStandfirst(html.slice(h1.index + h1[0].length));
+  if (supplied && description && description.trim() !== supplied) hold('--description differs from the Standfirst section in the approved DOCX');
   const srcHead = rest.match(/<h[1-6][^>]*>\s*Sources\s*<\/h[1-6]>/i);
   if (!srcHead) hold('no Sources section in the approved DOCX');
   const bodyHtml = rest.slice(0, srcHead.index);
@@ -67,11 +88,11 @@ export function readApproved(html, { description, leadOnly = [], whatNext = '' }
   // Without a supplied description, the standfirst is the first sentence of the approved text, as plain words.
   const firstPara = [...bodyHtml.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((m) => plain(m[1]).replace(/\s+/g, ' ')).find(Boolean) ?? '';
   const [first] = new Intl.Segmenter('en-GB', { granularity: 'sentence' }).segment(firstPara);
-  const standfirst = (description || first?.segment || '').trim();
+  const standfirst = (supplied || description || first?.segment || '').trim();
   if (!standfirst) hold('no description and no first sentence');
   const named = leadOnlyInText([headline, standfirst, body].join('\n'), leadOnly);
   if (named.length) hold(`the approved text names a Lead Only source (${named.join('; ')})`);
-  return { headline, description: standfirst, sources, body, leftOut: all.length - sources.length };
+  return { headline, description: standfirst, sources, body, leftOut: all.length - sources.length, from: supplied ? 'the Standfirst section' : description ? '--description' : 'the first sentence of the text, because the document has no Standfirst section' };
 }
 
 async function main() {
@@ -86,7 +107,7 @@ async function main() {
   const buf = fs.readFileSync(file);
   const docxSha = crypto.createHash('sha256').update(buf).digest('hex');
   const { value: html } = await mammoth.convertToHtml({ buffer: buf }, { styleMap: ["p[style-name='Title'] => h1:fresh"] });
-  const { headline, description, sources, body, leftOut } = readApproved(html, { description: opt('description'), leadOnly: loadLeadOnly(), whatNext: strings(lang).what_next });
+  const { headline, description, sources, body, leftOut, from } = readApproved(html, { description: opt('description'), leadOnly: loadLeadOnly(), whatNext: strings(lang).what_next });
 
   const slug = headline.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');
   const now = new Date();
@@ -113,7 +134,7 @@ async function main() {
     content_sha256: contentHash(text), decided_at: opt('decided-at'), publisher: SITE.namedPublisher, kind: 'New',
   }], null, 2) + '\n');
   console.log(`wrote ${path.relative(root, out)} and ${path.relative(root, ledgerFile)}. Check, then set published in the last commit before merge (npm run stamp).`);
-  console.log(`standfirst: ${description}`);
+  console.log(`standfirst, from ${from}: ${description}`);
   if (leftOut) console.log(`left out as Lead Only: ${leftOut} source(s)`);
 }
 
