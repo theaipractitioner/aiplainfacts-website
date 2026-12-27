@@ -14,7 +14,7 @@ Built from the AI Plain Facts Website specification v0.9 (approved 25 December 2
 - `npm run build`: brand checks, story checks, build, then checks on the built pages.
 - `npm run test:checks`: tests of the checks, including whole builds from fixture content.
 - `npm run build:fixture`: a preview with marked FIXTURE stories. Never for the live site; an indexable build refuses it.
-- `npm run convert -- <approved.docx> ...`: turns an approved DOCX into a story file and ledger file. The DOCX layout is unverified until the first real story.
+- `npm run convert -- <approved.docx> ...`: turns an approved DOCX into a story file and ledger file. A "Standfirst" heading, usually after the Sources list, holds the standfirst as one paragraph; without it the first sentence of the text is used. The DOCX layout is unverified until the first real story.
 - `npm run stamp`: sets `published` to now in the stories new to this branch. Commit it last.
 - `npm run check:published`: new stories must be stamped within the last hour. It runs on every push; run it again immediately before the merge.
 

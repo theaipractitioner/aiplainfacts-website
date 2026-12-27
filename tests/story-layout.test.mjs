@@ -141,6 +141,26 @@ test('F3: without a supplied standfirst, the first sentence is used as plain wor
   assert.equal(read().description, 'Example Corp. said a test ran on Monday & ended.');
   assert.equal(read({ body: '<p><a href="https://example.com/">A firm</a> ran 2*3 <strong>tests</strong>. More.</p>' }).description, 'A firm ran 2*3 tests.');
 });
+test('The converter reads a Standfirst section, and holds an unclear one', () => {
+  const end = (html, opts) => readApproved(docx() + html, { leadOnly: LEAD, whatNext: t.what_next, ...opts });
+  const r = end('<h2>Standfirst</h2><p>Example Corp ran a <strong>test</strong> &amp; used 3 parts.</p>');
+  assert.equal(r.description, 'Example Corp ran a test & used 3 parts.');
+  assert.equal(r.body, read().body);
+  assert.deepEqual(r.sources, read().sources);
+  const top = read({ body: '<h2>Standfirst</h2><p>Up here.</p><h2>A heading</h2><p>Text.</p>' });
+  assert.equal(top.description, 'Up here.');
+  assert.equal(top.body, '## A heading\n\nText.\n');
+  assert.equal(end('<h2>Standfirst</h2><p>Same.</p>', { description: 'Same.' }).description, 'Same.');
+  assert.match(read().from, /no Standfirst section/);
+  held(() => end('<h2>Standfirst</h2><p>One.</p>', { description: 'Two.' }), /differs/);
+  held(() => end('<h2>Standfirst</h2>'), /exactly one paragraph/);
+  held(() => end('<h2>Standfirst</h2><p>One.</p><p>Two.</p>'), /exactly one paragraph/);
+  held(() => end('<h2>Standfirst</h2><ul><li>One.</li></ul>'), /exactly one paragraph/);
+  held(() => end('<h2>Standfirst</h2><p>One.</p><h2>Standfirst</h2><p>One.</p>'), /more than one/);
+  held(() => end('<p><strong>Standfirst</strong></p><p>One.</p>'), /not as a heading/);
+  held(() => end('<p>Standfirst: One.</p>'), /not as a heading/);
+  held(() => end('<h2>Standfirst</h2><p>The Rumour said so.</p>'), /names a Lead Only source/);
+});
 test('A29: the converter holds a story it cannot credit', () => {
   held(() => read({ sources: li('The Rumour', 'https://example.com/r') }), /every source is Lead Only/);
   held(() => read({ body: '<p>TipSheet said so.</p>' }), /names a Lead Only source/);
