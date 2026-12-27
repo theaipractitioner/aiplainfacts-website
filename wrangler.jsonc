@@ -5,8 +5,9 @@
   "main": "./worker/index.js",
   "vars": { "LAUNCHED": "0" },
   "workers_dev": true,
-  // Off until the Cloudflare Access sign-in covers them: older previews show the full site to anyone.
-  "preview_urls": false,
+  // On only while the Cloudflare Access rule "Previews only" covers this Worker: older previews show the full site.
+  // Before removing that rule, set this to false and deploy.
+  "preview_urls": true,
   // Required by `wrangler preview`, which Cloudflare runs for every branch. Empty: previews use the settings below.
   "previews": {},
   "assets": {
