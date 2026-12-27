@@ -16,6 +16,10 @@ const parts = (text) => text.split('{datetime}');
 const credit = t.reported_by.split('{names}');
 const sourceDate = (d) => (d === 'unknown' ? t.date_unknown : /^\d{4}-\d{2}-\d{2}$/.test(d) ? formatDate(t, lang, d) : d);
 
+// A withdrawn page keeps none of the story's words, not even in the description that search and link previews read (spec 5.5).
+const withdrawnOn = s.withdrawn && fill(t.withdrawn_on, { date: formatDate(t, lang, s.withdrawn) });
+const description = s.withdrawn ? `${s.headline}: ${withdrawnOn} ${s.withdrawn_reason}` : s.description;
+
 const org = { '@type': 'Organization', name: SITE.name, url: SITE.url };
 const jsonLd = s.withdrawn ? null : {
   '@context': 'https://schema.org',
@@ -31,13 +35,13 @@ const jsonLd = s.withdrawn ? null : {
   inLanguage: lang,
 };
 ---
-<Base code={code} title={s.headline} description={s.description} path={`/stories/${s.slug}/`} noindex={Boolean(s.withdrawn)} jsonLd={jsonLd}>
+<Base code={code} title={s.headline} description={description} path={`/stories/${s.slug}/`} noindex={Boolean(s.withdrawn)} jsonLd={jsonLd}>
   <article class="page">
     <h1>{s.headline}</h1>
     {s.withdrawn ? (
       <div class="notice ink" role="note" data-withdrawn>
         <p class="label ink">{t.withdrawn}</p>
-        <p><strong>{fill(t.withdrawn_on, { date: formatDate(t, lang, s.withdrawn) })}</strong></p>
+        <p><strong>{withdrawnOn}</strong></p>
         <p>{s.withdrawn_reason}</p>
         <p><a href={localUrl(code, '/corrections/')}>{t.see_corrections}</a></p>
       </div>

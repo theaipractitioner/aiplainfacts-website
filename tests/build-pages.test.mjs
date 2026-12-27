@@ -29,12 +29,16 @@ test('live, corrected and withdrawn pages; a hidden withdrawal is caught', () =>
   assert.ok(order.every((x) => c.includes(x)));
   const w = b.read('stories/gone/index.html');
   assert.doesNotMatch(w, /class="tick"|class="standfirst"|Reported by|A heading|Fixture source/);
+  assert.doesNotMatch(w, /It is not real news/, 'the standfirst is gone from the description too');
+  assert.match(w, /<meta name="description" content="FIXTURE: a withdrawn test story: This story was withdrawn on [^"]+ Reason given\."/);
   assert.doesNotMatch(b.read('sitemap-site.xml') + b.read('news-sitemap.xml'), /stories\/gone/);
   const file = path.join(b.out, 'stories/gone/index.html');
   fs.writeFileSync(file, w.replace(' data-withdrawn', ''));
   assert.match(b.check().stderr, /no withdrawal notice/);
   fs.writeFileSync(file, w.replace('content="noindex, nofollow"', 'content="index"'));
   assert.match(b.check().stderr, /withdrawn page is not noindex/);
+  fs.writeFileSync(file, w.replace('<main', '<!-- This is a test story used to check the site (gone). It is not real news. --><main'));
+  assert.match(b.check().stderr, /still carries the standfirst/);
   fs.writeFileSync(file, w.replace('<main', '<p style="color:red">x</p><main'));
   assert.match(b.check().stderr, /inline style/);
 });
