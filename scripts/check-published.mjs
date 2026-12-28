@@ -2,6 +2,7 @@
 // A story newly added since the merge base must have published no more than one hour before
 // now and not more than 5 minutes after it. Stories already on the base branch, corrections,
 // withdrawals, scheduled rebuilds and rollbacks are never touched by this check.
+// The launch checks (check-launch.mjs) run with it.
 //   npm run check:published    run on every push, and again immediately before the merge
 //   npm run stamp              set published to the current ICT time in the newly added stories
 import fs from 'node:fs';
@@ -9,6 +10,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { splitFrontMatter } from '../src/lib/stories.mjs';
+import { checkLaunch } from './check-launch.mjs';
 
 const git = (root, ...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
 
@@ -37,8 +39,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(`${f}: published ${at}`);
     }
   } else {
-    const errors = checkPublished();
+    const errors = [...checkPublished(), ...checkLaunch()];
     if (errors.length) { console.error(errors.map((e) => `  - ${e}`).join('\n')); process.exit(1); }
-    console.log(`published check passed (${newStories().length} new)`);
+    console.log(`published and launch checks passed (${newStories().length} new)`);
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "aiplainfacts-website",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "check": "node scripts/check-brand.mjs && node scripts/check-stories.mjs",
     "check:published": "node scripts/check-published.mjs",
     "stamp": "node scripts/check-published.mjs --stamp",
+    "launch:prepare": "node scripts/prepare-launch.mjs",
     "test:checks": "node --test tests/*.test.mjs",
     "convert": "node scripts/convert-docx.mjs"
   },

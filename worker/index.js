@@ -2,7 +2,7 @@
 // preview addresses, and only to requests that came through the Cloudflare Access sign-in.
 // Cloudflare Access does the real check, before this script runs. The header test below is a second catch: if
 // Access is ever switched off, an ordinary visitor to a test address gets Coming Soon, not the full site.
-// To launch: set LAUNCHED to "1" in wrangler.jsonc.
+// To launch: see "The launch" in docs/README.md. LAUNCHED and LAUNCHED_AT change together, in one pull request.
 const HOLDING = { '/': '/coming-soon/', '/privacy/': '/coming-soon/privacy/' };
 const OPEN = /^\/(?:_astro|brand)\/|^\/robots\.txt$/;
 const TEST_HOST = /\.workers\.dev$/;
