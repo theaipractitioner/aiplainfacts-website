@@ -1,6 +1,6 @@
 # Operating notes
 
-Built from the AI Plain Facts Website specification v0.9 (approved 25 December 2026), Brand Book v1.3 (approved 23 December 2026) and its addition v1.4 (approved 25 December 2026). Where the books differ, v1.4 wins.
+Built from the AI Plain Facts Website specification v0.10 (approved 27 December 2026), Brand Book v1.3 (approved 23 December 2026) and its addition v1.4 (approved 25 December 2026). Where the books differ, v1.4 wins.
 
 ## Where things are
 - `content/stories/<lang>/YYYY-MM-DD-slug.md`: one file per story. `ledger/<lang>/<slug>.json`: its approvals, one entry per approved version.
@@ -16,7 +16,8 @@ Built from the AI Plain Facts Website specification v0.9 (approved 25 December 2
 - `npm run build:fixture`: a preview with marked FIXTURE stories. Never for the live site; an indexable build refuses it.
 - `npm run convert -- <approved.docx> ...`: turns an approved DOCX into a story file and ledger file. A "Standfirst" heading, usually after the Sources list, holds the standfirst as one paragraph; without it the first sentence of the text is used. The DOCX layout is unverified until the first real story.
 - `npm run stamp`: sets `published` to now in the stories new to this branch. Commit it last.
-- `npm run check:published`: new stories must be stamped within the last hour. It runs on every push; run it again immediately before the merge.
+- `npm run check:published`: new stories must be stamped within the last hour. It runs on every push; run it again immediately before the merge. The launch checks run with it.
+- `npm run launch:prepare`: prepares the launch change. See "The launch" below.
 
 ## Publisher
 The publisher is The AI Practitioner, and every ledger entry says so. Claude Code does the technical steps on its behalf, in Tim's own session. Tim Parkin approves every story.
@@ -55,4 +56,21 @@ Planning default: five batches a day, up to 155 live builds a month, or 310 with
 - `worker/index.js` runs first on every request. Until launch, aiplainfacts.com shows only Coming Soon (`/`) and Privacy (`/privacy/`). Every other address goes back to `/`.
 - The full site is served only on the `workers.dev` test and preview addresses, behind a Cloudflare Access sign-in.
 - The words come from the same places as the full site: `empty_*` in `i18n/en.json` and `content/pages/en/privacy.md`.
-- To launch, once the launch tests have passed and Tim has said so: set `LAUNCHED` to `"1"` in `wrangler.jsonc`, and set `AIPF_INDEXABLE=1` for the live build.
+- "Before launch" means that `LAUNCHED_AT` is not yet in `wrangler.jsonc` on the main branch.
+
+## Corrections and withdrawals before launch
+Nobody has been able to read the story, so the public sees only the corrected text, or nothing. Tim still approves each one.
+- Add a new ledger entry, kind Correction or Withdrawal, with `"before_launch": true`. Never edit an earlier entry. The build fails without it before launch, and with it after launch.
+- Correction: change the story text only. Leave out `updated` and `correction`.
+- Withdrawal: add `withdrawn` and `withdrawn_reason`. The story is left out of every page, list and sitemap, and its address gives the not-found page. The file and its slug stay.
+- One still open when the launch merges fails, and is made again as an ordinary correction or withdrawal.
+
+## The launch
+Only after the launch tests have passed and Tim has said, in Tim's own words, that the site may open.
+1. Merge the last story to launch with. Set `AIPF_INDEXABLE=1` for the live build, in the host's settings.
+2. On a new branch from the updated main, run `npm run launch:prepare`. It sets one time in `published` of every story that is not withdrawn and in `LAUNCHED_AT`, and sets `LAUNCHED` to `"1"`. Commit, push and open one pull request that holds nothing else.
+3. The time may be at most 5 minutes old when the checks run. If the launch waits, run the script again and commit.
+4. Run `npm run check:published` immediately before the merge. Then merge nothing else until Tweety has recorded the first public load.
+- Launch failed and no visitor could read a story: once Tweety has recorded that, revert the pull request whole. There is no time limit. If any visitor could read a story, never revert it.
+- To close the site later: set only `LAUNCHED` to `"0"`. `LAUNCHED_AT` and every date stay. No new story can be merged while it is closed. To reopen, set only `LAUNCHED` back to `"1"`.
+- `published` on a story already on main never changes in any other way. The build checks this.

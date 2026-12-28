@@ -7,6 +7,7 @@ import { SITE, INDEXABLE } from '../src/lib/site.mjs';
 import { loadStories, loadLedger, loadFrontPage, publishedStories, strayStoryFiles, frontPage, ictDay, ISO_ICT } from '../src/lib/stories.mjs';
 import { DEFAULT_LANG, dataRoot, loadLanguages, strings } from '../src/lib/i18n.mjs';
 import { headings } from '../src/lib/pages.mjs';
+import { SETTINGS_FILE, launchSettings, latestEntry, neverPublic } from '../src/lib/launch.mjs';
 import { loadLeadOnly, isLeadOnly, leadOnlyInText, leadOnlyInUrl } from '../src/lib/sources.mjs';
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -106,8 +107,18 @@ function checkFrontPage(root, stories, now, fail, notes) {
   if (stories.every((x) => typeof x.fm?.published === 'string')) notes.push(...frontPage(publishedStories(DEFAULT_LANG, root), { ...s, lead_override: s.lead_override ?? [] }).notes);
 }
 
+// LAUNCHED "1" needs the time the site opened (spec 7.2).
+function checkLaunchSettings(root, fail) {
+  let s;
+  try { s = launchSettings(fs.readFileSync(path.join(root, SETTINGS_FILE), 'utf8')); } catch { return fail(SETTINGS_FILE, 'missing or unreadable'); }
+  if (!['0', '1'].includes(s.launched)) fail(SETTINGS_FILE, 'LAUNCHED must be "0" or "1"');
+  if (s.launchedAt !== undefined && badDate(s.launchedAt)) fail(SETTINGS_FILE, `LAUNCHED_AT must be ISO 8601 with ${SITE.utcOffset}`);
+  if (s.launched === '1' && s.launchedAt === undefined) fail(SETTINGS_FILE, 'LAUNCHED "1" needs LAUNCHED_AT');
+}
+
+// baseLaunch: { launched, launchedAt } from the base branch, or null when it is not available.
 // baseLedger: { "en/slug": [entries] } from the base branch, or null when it is not available.
-export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger = null, baseKnown = true, notes = [] } = {}) {
+export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger = null, baseLaunch = null, baseKnown = true, notes = [] } = {}) {
   const errors = [];
   const fail = (where, msg) => { errors.push(`${where}: ${msg}`); };
   const stories = loadStories(root);
@@ -116,6 +127,7 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
   const known = new Set(loadLanguages(root).map((l) => l.code));
   const seenSlugs = new Set();
   const leadOnly = checkLeadOnlyList(root, fail);
+  checkLaunchSettings(root, fail);
 
   for (const f of strayStoryFiles(root)) fail(`content/stories/${f}`, 'story files must sit in a language folder, content/stories/<lang>/');
 
@@ -151,7 +163,8 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
       else if (Date.parse(f[k]) > now + CLOCK) fail(where, `${k} is in the future`);
     }
     if (f.updated && f.published && Date.parse(f.updated) < Date.parse(f.published)) fail(where, 'updated is earlier than published');
-    if (f.withdrawn && f.published && Date.parse(f.withdrawn) < Date.parse(f.published)) fail(where, 'withdrawn is earlier than published');
+    // The published time of a story withdrawn before launch is not reset, so it may be the later of the two.
+    if (f.withdrawn && f.published && Date.parse(f.withdrawn) < Date.parse(f.published) && !neverPublic(ledger[`${st.folder}/${f.slug}`])) fail(where, 'withdrawn is earlier than published');
     if (f.updated && !f.correction) fail(where, 'updated requires a correction note');
     if (f.correction && !f.updated) fail(where, 'correction requires updated');
     if (f.withdrawn && !f.withdrawn_reason) fail(where, 'withdrawn requires withdrawn_reason');
@@ -199,15 +212,17 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
     // Ledger agreement (spec 3.3).
     const entries = ledger[`${st.folder}/${f.slug}`];
     if (!Array.isArray(entries) || !entries.length) { fail(where, `no ledger entry (ledger/${st.folder}/${f.slug}.json)`); continue; }
-    const latest = entries.reduce((a, b) => (b.seq > a.seq ? b : a));
+    const latest = latestEntry(entries);
     if (latest.content_sha256 !== st.hash) fail(where, 'content hash does not match the latest ledger entry');
     if (latest.release_id !== f.approval) fail(where, 'ledger release_id differs from the story approval');
     if (f.withdrawn && latest.kind !== 'Withdrawal') fail(where, 'withdrawn requires a Withdrawal ledger entry as the latest entry');
     if (!f.withdrawn && latest.kind === 'Withdrawal') fail(where, 'a Withdrawal ledger entry requires withdrawn');
-    if (f.updated && !entries.some((e) => e.kind === 'Correction')) fail(where, 'updated requires a Correction ledger entry');
-    if (!f.updated && entries.some((e) => e.kind === 'Correction')) fail(where, 'a Correction ledger entry requires updated');
+    // A correction made before launch shows no "Updated" and no note (spec 5.4).
+    const corrected = entries.some((e) => e.kind === 'Correction' && e.before_launch !== true);
+    if (f.updated && !corrected) fail(where, 'updated requires a Correction ledger entry made after launch');
+    if (!f.updated && corrected) fail(where, 'a Correction ledger entry requires updated, unless it has before_launch true');
     // A decision comes before the change it approves went live.
-    const decidedBy = { New: f.published, Correction: f.updated, Withdrawal: f.withdrawn };
+    const decidedBy = { New: f.published, Correction: latest.before_launch === true ? undefined : f.updated, Withdrawal: f.withdrawn };
     for (const e of new Set([entries.find((x) => x.kind === 'New'), latest]))
       if (e && decidedBy[e.kind] && Date.parse(e.decided_at) > Date.parse(decidedBy[e.kind])) fail(where, `decided_at is later than the ${e.kind} went live`);
   }
@@ -228,6 +243,12 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
       if (e.kind && !['New', 'Correction', 'Withdrawal'].includes(e.kind)) fail(w, 'kind must be New, Correction or Withdrawal');
       if (e.decided_at && badDate(e.decided_at)) fail(w, `decided_at must be ISO 8601 with ${SITE.utcOffset}`);
       if (e.publisher && e.publisher !== SITE.namedPublisher) fail(w, `publisher must be ${SITE.namedPublisher}, the publisher Tim named`);
+      if ('before_launch' in e) {
+        if (e.before_launch !== true) fail(w, 'before_launch may only be true, or absent');
+        if (!['Correction', 'Withdrawal'].includes(e.kind)) fail(w, 'before_launch is only for a Correction or Withdrawal entry');
+        if (Date.parse(e.decided_at) > now) fail(w, 'decided_at is later than this build');
+      }
+      if (i && neverPublic(entries.slice(0, i))) fail(w, 'nothing may follow a withdrawal before launch; its slug is never reused');
       if ('source_content_sha256' in e) fail(w, 'source_content_sha256 is reserved and must be absent');
     });
   }
@@ -239,6 +260,16 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
         if (JSON.stringify(ledger[id]?.[i]) !== JSON.stringify(b)) fail(`ledger/${id}.json[${i}]`, 'an earlier ledger entry was changed or removed');
       });
   } else if (!baseKnown) fail('ledger', 'base branch ledger could not be read, so earlier entries could not be compared');
+
+  // before_launch is true on exactly the corrections and withdrawals added while no reader could read the story (3.3).
+  if (baseLedger && baseLaunch)
+    for (const [id, entries] of Object.entries(ledger))
+      if (Array.isArray(entries))
+        entries.slice(baseLedger[id]?.length ?? 0).forEach((e) => {
+          const w = `ledger/${id}.json (seq ${e.seq})`;
+          if (baseLaunch.launchedAt && 'before_launch' in e) fail(w, 'before_launch cannot be added after launch; make it again as an ordinary correction or withdrawal (5.4, 5.5)');
+          if (!baseLaunch.launchedAt && ['Correction', 'Withdrawal'].includes(e.kind) && e.before_launch !== true) fail(w, 'a correction or withdrawal made before launch needs before_launch true');
+        });
 
   checkFrontPage(root, stories, now, fail, notes);
 
@@ -279,32 +310,32 @@ export function scanRepo(root = process.cwd()) {
   return errors;
 }
 
-function readBaseLedger(root) {
-  const ref = process.env.AIPF_BASE_REF || 'origin/main';
+export function readBase(root, ref = process.env.AIPF_BASE_REF || 'origin/main') {
   const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   try {
     git('rev-parse', '--verify', '--quiet', ref);
   } catch {
-    return { baseLedger: null, baseKnown: false };
+    return { baseLedger: null, baseLaunch: null, baseKnown: false };
   }
   const files = git('ls-tree', '-r', '--name-only', ref, 'ledger/').split('\n').filter((f) => f.endsWith('.json'));
-  return { baseLedger: Object.fromEntries(files.map((f) => [f.slice('ledger/'.length, -5), JSON.parse(git('show', `${ref}:${f}`))])), baseKnown: true };
+  return { baseLedger: Object.fromEntries(files.map((f) => [f.slice('ledger/'.length, -5), JSON.parse(git('show', `${ref}:${f}`))])), baseLaunch: launchSettings(git('show', `${ref}:${SETTINGS_FILE}`)), baseKnown: true };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = process.cwd();
   let baseLedger = null;
+  let baseLaunch = null;
   let baseKnown = true;
   if (process.env.AIPF_DATA_DIR) console.warn(`note: using fixture content from ${process.env.AIPF_DATA_DIR}; the base branch comparison does not apply`);
   else {
-    ({ baseLedger, baseKnown } = readBaseLedger(root));
+    ({ baseLedger, baseLaunch, baseKnown } = readBase(root));
     if (!baseKnown && !process.env.GITHUB_ACTIONS) {
       console.warn('note: no origin/main to compare the ledger with; skipped here (it is enforced in the GitHub Actions check, which gates every merge)');
       baseKnown = true;
     }
   }
   const notes = [];
-  const errors = [...runChecks({ root, baseLedger, baseKnown, notes }), ...scanRepo(root)];
+  const errors = [...runChecks({ root, baseLedger, baseLaunch, baseKnown, notes }), ...scanRepo(root)];
   for (const n of notes) console.warn(`note: ${n}`);
   if (errors.length) {
     console.error(`\n${errors.length} check(s) failed:\n` + errors.map((e) => `  - ${e}`).join('\n'));

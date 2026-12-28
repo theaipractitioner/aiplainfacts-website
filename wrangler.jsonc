@@ -1,7 +1,8 @@
 {
   "name": "aiplainfacts-website",
   "compatibility_date": "2026-12-01",
-  // Decides what the public sees before launch. Set LAUNCHED to "1" to open the whole site.
+  // Decides what the public sees before launch. Changed only by the launch pull request (npm run launch:prepare), its revert,
+  // or to close and reopen the site later (LAUNCHED alone). See docs/README.md.
   "main": "./worker/index.js",
   "vars": { "LAUNCHED": "0" },
   "workers_dev": true,

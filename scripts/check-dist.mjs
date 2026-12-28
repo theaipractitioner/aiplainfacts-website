@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SITE, INDEXABLE, FILE_LIMIT, PAGE_WEIGHT_LIMIT, NEWS_SITEMAP_MAX } from '../src/lib/site.mjs';
 import { loadLanguages, enabledLanguages, strings, prefix, storyUrl } from '../src/lib/i18n.mjs';
-import { allEnabledStories } from '../src/lib/stories.mjs';
+import { allEnabledStories, loadStories, loadLedger } from '../src/lib/stories.mjs';
+import { neverPublic } from '../src/lib/launch.mjs';
 import { creditNames } from '../src/lib/sources.mjs';
 import { loadRecord, sha256 } from './check-brand.mjs';
 
@@ -103,6 +104,18 @@ for (const { w, url, html } of marked) {
   const gone = stories.find((s) => s.withdrawn && storyUrl(s.code, s.slug) === url);
   if (gone && decode(html).includes(gone.description)) fail(w, 'withdrawn page still carries the standfirst');
   for (const { w: sw, x } of sitemapText) if (x.includes(`${SITE.url}${url}<`)) fail(sw, `lists withdrawn story ${url}`);
+}
+
+// A story withdrawn before launch is in no output at all, and its address is the ordinary not-found page (spec 5.5).
+const ledger = loadLedger();
+const texts = files.filter((f) => /\.(html|xml|txt|json|js)$/.test(f)).map((f) => ({ w: rel(f), x: fs.readFileSync(f, 'utf8') }));
+for (const s of loadStories().filter((x) => x.fm && neverPublic(ledger[`${x.folder}/${x.fm.slug}`]))) {
+  const url = storyUrl(s.folder, s.fm.slug);
+  if (exists(url)) fail(url, 'a story withdrawn before launch still has a page');
+  for (const { w, x } of texts) {
+    if (x.includes(url)) fail(w, `links to a story withdrawn before launch: ${url}`);
+    if (!stories.some((l) => l.headline === s.fm.headline) && decode(x).includes(s.fm.headline)) fail(w, `shows the headline of a story withdrawn before launch: ${s.fm.slug}`);
+  }
 }
 
 // Languages: only enabled codes may exist as a top-level address, and English has no prefix.

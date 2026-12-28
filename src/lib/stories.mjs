@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import YAML from 'yaml';
 import { dataRoot, enabledLanguages } from './i18n.mjs';
 import { publisherNames } from './sources.mjs';
+import { neverPublic } from './launch.mjs';
 
 export const ISO_ICT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+07:00$/;
 
@@ -71,9 +72,11 @@ export function fixedOrder(a, b) {
 }
 
 // Stories of one language, days newest first, each day in the fixed order.
+// Every page, list and sitemap is built from this, so a story withdrawn before launch appears nowhere (spec 5.5).
 export function publishedStories(code, root = process.cwd()) {
+  const ledger = loadLedger(root);
   return loadStories(root)
-    .filter((s) => s.fm && s.folder === code)
+    .filter((s) => s.fm && s.folder === code && !neverPublic(ledger[`${code}/${s.fm.slug}`]))
     .map((s) => ({ ...s.fm, body: s.body }))
     .sort((a, b) => (dayOf(a.published) === dayOf(b.published) ? fixedOrder(a, b) : dayOf(a.published) < dayOf(b.published) ? 1 : -1));
 }
