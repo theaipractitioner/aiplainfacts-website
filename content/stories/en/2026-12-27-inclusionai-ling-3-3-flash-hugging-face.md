@@ -2,7 +2,7 @@
 lang: en
 slug: inclusionai-ling-3-3-flash-hugging-face
 headline: "inclusionAI makes Ling-3.3-flash model publicly available on Hugging Face under MIT licence"
-published: "2026-12-28T13:26:38+07:00"
+published: "2026-12-27T15:16:00+07:00"
 where: "China"
 description: "inclusionAI, which describes itself as the home of Ant Group’s artificial general intelligence initiative, has made its Ling-3.3-flash model publicly available on Hugging Face. The repository was created on 24th December, 2026, and its model card metadata lists the MIT licence."
 approval: "NRL-7"
