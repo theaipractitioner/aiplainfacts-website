@@ -65,11 +65,11 @@ export function busyDay(n, at = Date.now()) {
   return Array.from({ length: n }, (_, i) => ({ slug: `fixture-${String(i + 1).padStart(3, '0')}`, headline: `FIXTURE: test story number ${i + 1}, not real news`, published: ict(at) }));
 }
 
-// Three stories merged before launch (tests A30 and A31): one ordinary, one corrected, one withdrawn.
+// Three stories merged before launch, approved two days apart (tests A30 and A31): one ordinary, one corrected, one withdrawn.
 export const beforeLaunchDay = (now = Date.now()) => [
-  { slug: 'fixture-ordinary', headline: 'FIXTURE: an ordinary test story merged before launch', published: ict(now - 3 * 86400e3) },
-  { slug: 'fixture-corrected-early', headline: 'FIXTURE: a test story corrected before launch', published: ict(now - 2 * 86400e3), beforeLaunch: 'Correction' },
-  { slug: 'fixture-withdrawn-early', headline: 'FIXTURE: a test story withdrawn before launch', published: ict(now - 86400e3), withdrawn: ict(now - 2 * 86400e3), withdrawn_reason: 'Test reason: nobody ever saw this fixture.', beforeLaunch: 'Withdrawal' },
+  { slug: 'fixture-ordinary', headline: 'FIXTURE: an ordinary test story merged before launch', published: ict(now - 5 * 86400e3) },
+  { slug: 'fixture-corrected-early', headline: 'FIXTURE: a test story corrected before launch', published: ict(now - 3 * 86400e3), beforeLaunch: 'Correction' },
+  { slug: 'fixture-withdrawn-early', headline: 'FIXTURE: a test story withdrawn before launch', published: ict(now - 86400e3), withdrawn: ict(now - 3600e3), withdrawn_reason: 'Test reason: nobody ever saw this fixture.', beforeLaunch: 'Withdrawal' },
 ];
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SITE, INDEXABLE } from '../src/lib/site.mjs';
-import { loadStories, loadLedger, loadFrontPage, publishedStories, strayStoryFiles, frontPage, ictDay, ISO_ICT } from '../src/lib/stories.mjs';
+import { loadStories, loadLedger, loadFrontPage, publishedStories, strayStoryFiles, frontPage, ictDay, approvedAt, awaitsRepair, ISO_ICT } from '../src/lib/stories.mjs';
 import { DEFAULT_LANG, dataRoot, loadLanguages, strings } from '../src/lib/i18n.mjs';
 import { headings } from '../src/lib/pages.mjs';
 import { SETTINGS_FILE, launchSettings, latestEntry, neverPublic } from '../src/lib/launch.mjs';
@@ -116,16 +116,23 @@ function checkLaunchSettings(root, fail) {
   if (s.launched === '1' && s.launchedAt === undefined) fail(SETTINGS_FILE, 'LAUNCHED "1" needs LAUNCHED_AT');
 }
 
+const RETIRED = '; its story was withdrawn, so the slug is retired for ever';
+const launchedAtOf = (root) => { try { return launchSettings(fs.readFileSync(path.join(root, SETTINGS_FILE), 'utf8')).launchedAt; } catch { return undefined; } };
+
 // baseLaunch: { launched, launchedAt } from the base branch, or null when it is not available.
+// baseStories: story files on the base branch, such as "en/2026-12-27-slug.md".
 // baseLedger: { "en/slug": [entries] } from the base branch, or null when it is not available.
-export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger = null, baseLaunch = null, baseKnown = true, notes = [] } = {}) {
+export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger = null, baseStories = [], baseLaunch = null, baseKnown = true, notes = [] } = {}) {
   const errors = [];
   const fail = (where, msg) => { errors.push(`${where}: ${msg}`); };
   const stories = loadStories(root);
   const ledger = loadLedger(root);
   const enabled = checkLanguages(root, fail);
   const known = new Set(loadLanguages(root).map((l) => l.code));
-  const seenSlugs = new Set();
+  const seenSlugs = new Map();
+  // A slug with a Withdrawal entry, before or after launch, is retired for ever in that language (spec 3.2, 5.5).
+  const retired = new Set([ledger, baseLedger ?? {}].flatMap((l) => Object.keys(l).filter((id) => Array.isArray(l[id]) && l[id].some((e) => e?.kind === 'Withdrawal'))));
+  const opened = launchedAtOf(root);
   const leadOnly = checkLeadOnlyList(root, fail);
   checkLaunchSettings(root, fail);
 
@@ -149,8 +156,8 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
     if (f.slug) {
       if (!SLUG.test(f.slug)) fail(where, 'slug must be lower case letters, digits and hyphens');
       const id = `${st.folder}/${f.slug}`;
-      if (seenSlugs.has(id)) fail(where, 'duplicate slug');
-      seenSlugs.add(id);
+      if (seenSlugs.has(id)) fail(where, `duplicate slug: "${f.slug}" is also used by ${seenSlugs.get(id)}${retired.has(id) ? RETIRED : ''}`);
+      seenSlugs.set(id, where);
     }
     if (typeof f.headline === 'string') {
       if (f.headline.length < 10 || f.headline.length > 110) fail(where, 'headline must be 10 to 110 characters');
@@ -163,7 +170,7 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
       else if (Date.parse(f[k]) > now + CLOCK) fail(where, `${k} is in the future`);
     }
     if (f.updated && f.published && Date.parse(f.updated) < Date.parse(f.published)) fail(where, 'updated is earlier than published');
-    // The published time of a story withdrawn before launch is not reset, so it may be the later of the two.
+    // Kept for a story withdrawn before launch (spec 5.5); published is now the approval time, so it is not expected.
     if (f.withdrawn && f.published && Date.parse(f.withdrawn) < Date.parse(f.published) && !neverPublic(ledger[`${st.folder}/${f.slug}`])) fail(where, 'withdrawn is earlier than published');
     if (f.updated && !f.correction) fail(where, 'updated requires a correction note');
     if (f.correction && !f.updated) fail(where, 'correction requires updated');
@@ -222,9 +229,16 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
     if (f.updated && !corrected) fail(where, 'updated requires a Correction ledger entry made after launch');
     if (!f.updated && corrected) fail(where, 'a Correction ledger entry requires updated, unless it has before_launch true');
     // A decision comes before the change it approves went live.
-    const decidedBy = { New: f.published, Correction: latest.before_launch === true ? undefined : f.updated, Withdrawal: f.withdrawn };
-    for (const e of new Set([entries.find((x) => x.kind === 'New'), latest]))
-      if (e && decidedBy[e.kind] && Date.parse(e.decided_at) > Date.parse(decidedBy[e.kind])) fail(where, `decided_at is later than the ${e.kind} went live`);
+    const decidedBy = { Correction: latest.before_launch === true ? undefined : f.updated, Withdrawal: f.withdrawn };
+    if (decidedBy[latest.kind] && Date.parse(latest.decided_at) > Date.parse(decidedBy[latest.kind])) fail(where, `decided_at is later than the ${latest.kind} went live`);
+    // published is the time Tim approved the story. Before launch only, a story already on the base branch that v0.10
+    // stamped at its merge is named, not failed: otherwise nothing could be merged, its own date repair included.
+    if (awaitsRepair(st, ledger)) {
+      const m = `published (${f.published}) must equal decided_at of its New ledger entry (${approvedAt(entries)})`;
+      const waiting = !opened && (!baseLedger || baseLedger[`${st.folder}/${f.slug}`]) && Date.parse(f.published) > Date.parse(approvedAt(entries));
+      if (waiting) notes.push(`${where}: ${m}; it needs a date repair before the launch`);
+      else fail(where, m);
+    }
   }
 
   for (const [id, entries] of Object.entries(ledger)) {
@@ -251,6 +265,19 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
       if (i && neverPublic(entries.slice(0, i))) fail(w, 'nothing may follow a withdrawal before launch; its slug is never reused');
       if ('source_content_sha256' in e) fail(w, 'source_content_sha256 is reserved and must be absent');
     });
+  }
+
+  // A new story never takes a slug the base branch already holds, and a withdrawn story's files keep their names.
+  if (baseLedger) {
+    const slugOfFile = (p) => `${p.split('/')[0]}/${p.split('/')[1].slice(11, -3)}`;
+    const held = new Map(baseStories.map((p) => [slugOfFile(p), p]));
+    const here = new Set(stories.map((s) => `${s.folder}/${s.file}`));
+    for (const id of Object.keys(ledger)) if (!baseLedger[id] && held.has(id)) fail(`ledger/${id}.json`, `duplicate slug: "${id.split('/')[1]}" is already held by ${held.get(id)} on the main branch`);
+    for (const [id, entries] of Object.entries(baseLedger)) {
+      if (!entries.some((e) => e.kind === 'Withdrawal')) continue;
+      if (!ledger[id]) fail(`ledger/${id}.json`, `the ledger file of a withdrawn story is never renamed or removed${RETIRED}`);
+      if (held.has(id) && !here.has(held.get(id))) fail(held.get(id), `the file of a withdrawn story is never renamed or removed${RETIRED}`);
+    }
   }
 
   // Earlier entries must be identical to the base branch.
@@ -315,27 +342,27 @@ export function readBase(root, ref = process.env.AIPF_BASE_REF || 'origin/main')
   try {
     git('rev-parse', '--verify', '--quiet', ref);
   } catch {
-    return { baseLedger: null, baseLaunch: null, baseKnown: false };
+    return { baseLedger: null, baseStories: [], baseLaunch: null, baseKnown: false };
   }
-  const files = git('ls-tree', '-r', '--name-only', ref, 'ledger/').split('\n').filter((f) => f.endsWith('.json'));
-  return { baseLedger: Object.fromEntries(files.map((f) => [f.slice('ledger/'.length, -5), JSON.parse(git('show', `${ref}:${f}`))])), baseLaunch: launchSettings(git('show', `${ref}:${SETTINGS_FILE}`)), baseKnown: true };
+  const list = (dir, ext) => git('ls-tree', '-r', '--name-only', ref, dir).split('\n').filter((f) => f.endsWith(ext));
+  const files = list('ledger/', '.json');
+  const baseStories = list('content/stories/', '.md').map((f) => f.slice('content/stories/'.length));
+  return { baseLedger: Object.fromEntries(files.map((f) => [f.slice('ledger/'.length, -5), JSON.parse(git('show', `${ref}:${f}`))])), baseStories, baseLaunch: launchSettings(git('show', `${ref}:${SETTINGS_FILE}`)), baseKnown: true };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = process.cwd();
-  let baseLedger = null;
-  let baseLaunch = null;
-  let baseKnown = true;
+  let base = { baseKnown: true };
   if (process.env.AIPF_DATA_DIR) console.warn(`note: using fixture content from ${process.env.AIPF_DATA_DIR}; the base branch comparison does not apply`);
   else {
-    ({ baseLedger, baseLaunch, baseKnown } = readBase(root));
-    if (!baseKnown && !process.env.GITHUB_ACTIONS) {
+    base = readBase(root);
+    if (!base.baseKnown && !process.env.GITHUB_ACTIONS) {
       console.warn('note: no origin/main to compare the ledger with; skipped here (it is enforced in the GitHub Actions check, which gates every merge)');
-      baseKnown = true;
+      base.baseKnown = true;
     }
   }
   const notes = [];
-  const errors = [...runChecks({ root, baseLedger, baseLaunch, baseKnown, notes }), ...scanRepo(root)];
+  const errors = [...runChecks({ root, ...base, notes }), ...scanRepo(root)];
   for (const n of notes) console.warn(`note: ${n}`);
   if (errors.length) {
     console.error(`\n${errors.length} check(s) failed:\n` + errors.map((e) => `  - ${e}`).join('\n'));

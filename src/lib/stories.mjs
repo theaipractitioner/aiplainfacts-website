@@ -54,6 +54,13 @@ export function loadLedger(root = process.cwd()) {
   return out;
 }
 
+// A story stamped at its merge under v0.10, not yet given back the date Tim approved it (spec v0.11, N4).
+export const approvedAt = (entries) => (Array.isArray(entries) ? entries.find((e) => e?.kind === 'New')?.decided_at : undefined);
+export const awaitsRepair = (story, ledger) => {
+  const at = approvedAt(ledger[`${story.folder}/${story.fm?.slug}`]);
+  return at !== undefined && story.fm.published !== at;
+};
+
 export const loadFrontPage = (root = process.cwd()) => JSON.parse(fs.readFileSync(path.join(dataRoot(root), 'content/front-page.json'), 'utf8'));
 
 export const dayOf = (iso) => iso.slice(0, 10); // stored times are already ICT

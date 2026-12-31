@@ -17,7 +17,7 @@ export function otherSettings(text) {
   return JSON.stringify([{ ...rest, vars }, [...text.matchAll(TOKEN)].flatMap((m) => (m[2] ? [m[2].trim()] : []))]);
 }
 
-// Opens the site at one time. Works on a closed file, and again on one already stamped.
+// Opens the site at one time. Works on a closed file, and again on one already opened.
 export function openSettings(text, at) {
   const cleared = text.replace(/,\s*"LAUNCHED_AT"\s*:\s*"[^"]*"/, '');
   const out = cleared.replace(/"LAUNCHED"\s*:\s*"[01]"/, `"LAUNCHED": "1", "LAUNCHED_AT": "${at}"`);
