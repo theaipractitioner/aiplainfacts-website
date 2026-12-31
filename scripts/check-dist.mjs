@@ -95,7 +95,7 @@ for (const { w, url, html } of pages) {
 
 // Withdrawn pages are found by a stable marker, and every withdrawn story must be found.
 const marked = pages.filter((p) => /<div[^>]*\sdata-withdrawn[\s>=]/.test(p.html));
-const sitemapText = files.filter((f) => /sitemap[^/]*\.xml$/.test(f)).map((f) => ({ w: rel(f), x: fs.readFileSync(f, 'utf8') }));
+const sitemapText = files.filter((f) => f.endsWith('.xml')).map((f) => ({ w: rel(f), x: fs.readFileSync(f, 'utf8') })).filter(({ w, x }) => /sitemap[^/]*$/.test(w) || /<(urlset|sitemapindex)[\s>]/.test(x));
 for (const s of stories.filter((x) => x.withdrawn)) if (!marked.some((p) => p.url === storyUrl(s.code, s.slug))) fail(storyUrl(s.code, s.slug), 'withdrawn story has no withdrawal notice');
 for (const { w, url, html } of marked) {
   if (liveUrls.has(url)) fail(w, 'a live story shows the withdrawal notice');
@@ -103,7 +103,21 @@ for (const { w, url, html } of marked) {
   if (/application\/ld\+json|class="body"|class="sources"/.test(html)) fail(w, 'withdrawn page still shows text, sources or article markup');
   const gone = stories.find((s) => s.withdrawn && storyUrl(s.code, s.slug) === url);
   if (gone && decode(html).includes(gone.description)) fail(w, 'withdrawn page still carries the standfirst');
-  for (const { w: sw, x } of sitemapText) if (x.includes(`${SITE.url}${url}<`)) fail(sw, `lists withdrawn story ${url}`);
+}
+// A withdrawn story, before or after launch, is in no sitemap, whatever its published date (spec 6.3; A33).
+// Its notice is linked only from Corrections and the Archive.
+for (const s of stories.filter((x) => x.withdrawn)) {
+  const url = storyUrl(s.code, s.slug);
+  for (const { w, x } of sitemapText) if (x.includes(url)) fail(w, `lists withdrawn story ${url}`);
+  const allowed = [url, `${prefix(s.code)}/corrections/`];
+  for (const p of pages) if (!allowed.includes(p.url) && !p.url.startsWith(`${prefix(s.code)}/archive/`) && p.html.includes(`href="${url}"`)) fail(p.w, `links to withdrawn story ${url}`);
+}
+
+// This build has no feed (spec 7.8). One added later must leave out withdrawn stories, as the sitemaps do.
+for (const f of files) {
+  const text = /\.(xml|rss|atom|rdf|json|txt|html)$/.test(f) || !path.extname(f) ? fs.readFileSync(f, 'utf8') : '';
+  if (/\.(rss|atom|rdf)$/.test(f) || (!f.endsWith('.html') && /<(rss|feed|rdf:RDF)[\s>]|jsonfeed\.org\/version/.test(text))) fail(rel(f), 'is a feed, and this build has none');
+  if (f.endsWith('.html') && /<(?:link|a)\b[^>]*type="application\/(?:rss\+xml|atom\+xml|feed\+json)"/i.test(text)) fail(rel(f), 'links to a feed, and this build has none');
 }
 
 // A story withdrawn before launch is in no output at all, and its address is the ordinary not-found page (spec 5.5).

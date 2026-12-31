@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import mammoth from 'mammoth';
 import TurndownService from 'turndown';
 import { SITE } from '../src/lib/site.mjs';
-import { contentHash } from '../src/lib/stories.mjs';
+import { contentHash, ISO_ICT } from '../src/lib/stories.mjs';
 import { DEFAULT_LANG, dataRoot, enabledLanguages, strings } from '../src/lib/i18n.mjs';
 import { loadLeadOnly, isLeadOnly, leadOnlyInText } from '../src/lib/sources.mjs';
 
@@ -101,6 +101,10 @@ async function main() {
   const opt = (n) => { const i = args.indexOf(`--${n}`); return i > -1 ? args[i + 1] : undefined; };
   if (!file || !fs.existsSync(file)) hold('approved DOCX not found');
   for (const k of ['release', 'fingerprint', 'version', 'decided-at', 'where']) if (!opt(k)) hold(`missing --${k}`);
+  // published is the time Tim approved the story: the DB03 Decided At, to the second, and never the time of this run.
+  const published = opt('decided-at');
+  if (!ISO_ICT.test(published) || Number.isNaN(Date.parse(published))) hold('--decided-at must be the DB03 Decided At, such as 2026-12-27T15:16:00+07:00');
+  if (Date.parse(published) > Date.now()) hold('--decided-at is in the future');
   const lang = opt('lang') ?? DEFAULT_LANG;
   if (!enabledLanguages().some((l) => l.code === lang)) hold(`the language ${lang} is not switched on`);
 
@@ -110,8 +114,6 @@ async function main() {
   const { headline, description, sources, body, leftOut, from } = readApproved(html, { description: opt('description'), leadOnly: loadLeadOnly(), whatNext: strings(lang).what_next });
 
   const slug = headline.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');
-  const now = new Date();
-  const published = new Date(now.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 19) + '+07:00';
   const q = (s) => JSON.stringify(s);
   const text = [
     '---', `lang: ${lang}`, `slug: ${slug}`, `headline: ${q(headline)}`, `published: ${q(published)}`, `where: ${q(opt('where'))}`,
@@ -131,9 +133,9 @@ async function main() {
   fs.writeFileSync(out, text);
   fs.writeFileSync(ledgerFile, JSON.stringify([{
     lang, slug, seq: 1, release_id: opt('release'), approved_fingerprint: opt('fingerprint'), approved_docx_sha256: docxSha,
-    content_sha256: contentHash(text), decided_at: opt('decided-at'), publisher: SITE.namedPublisher, kind: 'New',
+    content_sha256: contentHash(text), decided_at: published, publisher: SITE.namedPublisher, kind: 'New',
   }], null, 2) + '\n');
-  console.log(`wrote ${path.relative(root, out)} and ${path.relative(root, ledgerFile)}. Check, then set published in the last commit before merge (npm run stamp).`);
+  console.log(`wrote ${path.relative(root, out)} and ${path.relative(root, ledgerFile)}. published is the approval time, ${published}; it is never changed.`);
   console.log(`standfirst, from ${from}: ${description}`);
   if (leftOut) console.log(`left out as Lead Only: ${leftOut} source(s)`);
 }

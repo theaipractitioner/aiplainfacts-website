@@ -40,6 +40,10 @@ test('A31: a correction or withdrawal left open when the launch merges fails, be
     has(r.check(), 'cannot be added after launch');
     r.git('merge', '-q', '--no-edit', 'main');
     has(r.check(), 'cannot be added after launch');
+    // A34: made again under the rules that apply after launch, it passes.
+    const lines = kind === 'Correction' ? [['Nothing here', 'Something here'], ['where:', `updated: "${ict(now)}"\ncorrection: "Fixed."\nwhere:`]] : edits;
+    r.branch('again'); change(r, 'fixture-ordinary', kind, lines); r.commit();
+    assert.deepEqual(r.check(), []);
   }
 });
 
@@ -57,7 +61,9 @@ test('A31: corrected before and again after launch: only the second shows; a wit
 
 test('withdrawn may be earlier than published only for a withdrawal before launch', () => {
   assert.deepEqual(runChecks({ root: repo().root, now }), []);
-  const r = repo(); r.edit(ledgerOf('fixture-withdrawn-early'), /,\s*"before_launch": true/, '');
+  const early = () => { const r = repo(); r.edit(r.file('fixture-withdrawn-early'), /^withdrawn: .*$/m, `withdrawn: "${ict(now - 2 * 86400e3)}"`); return r; };
+  assert.ok(!runChecks({ root: early().root, now }).some((e) => e.includes('earlier than published')));
+  const r = early(); r.edit(ledgerOf('fixture-withdrawn-early'), /,\s*"before_launch": true/, '');
   has(runChecks({ root: r.root, now }), 'withdrawn is earlier than published');
 });
 

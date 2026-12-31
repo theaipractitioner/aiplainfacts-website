@@ -6,35 +6,39 @@ import path from 'node:path';
 import { prepareLaunch } from '../scripts/prepare-launch.mjs';
 import { launchSettings } from '../src/lib/launch.mjs';
 import { addStory, ict } from '../scripts/make-fixture.mjs';
-import { MIN, now, S, repo, launched, has, publishedOf, ledgerOf, change } from './launch-helpers.mjs';
+import { MIN, now, S, repo, launched, has, publishedOf, setPublished, ledgerOf, change } from './launch-helpers.mjs';
 
-test('A30: the prepared launch passes and changes only published lines and the two settings', () => {
+const SLUGS = ['fixture-ordinary', 'fixture-corrected-early', 'fixture-withdrawn-early'];
+
+test('A30: the prepared launch passes and changes only the two settings', () => {
   const r = repo();
-  const early = publishedOf(r, 'fixture-withdrawn-early');
+  const dates = Object.fromEntries(SLUGS.map((s) => [s, publishedOf(r, s)]));
+  assert.equal(new Set(Object.values(dates).map((d) => d.slice(0, 10))).size, 3, 'approved on three different days');
   r.branch('launch');
-  const { at, stamped, skipped } = r.prepare();
-  assert.deepEqual([at, stamped, skipped.length], [ict(now), 2, 1]);
+  assert.deepEqual(r.prepare(), { at: ict(now) });
   assert.deepEqual(r.check(), []);
   assert.deepEqual(r.check(now + 5 * MIN), []);
-  assert.deepEqual(launchSettings(fs.readFileSync(path.join(r.root, S), 'utf8')), { launched: '1', launchedAt: at });
-  for (const slug of ['fixture-ordinary', 'fixture-corrected-early']) assert.equal(publishedOf(r, slug), at);
-  assert.equal(publishedOf(r, 'fixture-withdrawn-early'), early);
-  const lines = r.git('diff', '-U0', 'main', 'HEAD', '--', 'content', 'ledger').split('\n').filter((l) => /^[+-][^+-]/.test(l));
-  assert.equal(lines.length, 4);
-  assert.ok(lines.every((l) => /^[+-]published: /.test(l)));
+  assert.deepEqual(launchSettings(fs.readFileSync(path.join(r.root, S), 'utf8')), { launched: '1', launchedAt: ict(now) });
+  assert.equal(r.git('diff', '--name-only', 'main', 'HEAD'), S);
+  r.merge('launch');
+  for (const slug of SLUGS) {
+    assert.equal(publishedOf(r, slug), dates[slug]);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(r.root, ledgerOf(slug)), 'utf8'))[0].decided_at, dates[slug]);
+  }
 });
 
 test('A30: the launch fails if it changes anything else', () => {
+  const only = 'may change only LAUNCHED and LAUNCHED_AT';
   const cases = [
-    ['a ledger entry', (r) => r.edit(ledgerOf('fixture-ordinary'), 'NRL-0', 'NRL-1'), 'may change only published lines'],
-    ['a body line', (r) => r.edit(r.file('fixture-ordinary'), 'Nothing here', 'Something here'), 'may change only the published line'],
-    ['a rank line, which the hash leaves out', (r) => r.edit(r.file('fixture-ordinary'), 'where:', 'rank: 1\nwhere:'), 'may change only the published line'],
-    ['the withdrawn story', (r) => r.edit(r.file('fixture-withdrawn-early'), /^published: .*$/m, `published: "${ict(now)}"`), 'keeps its published time'],
-    ['one different published', (r) => r.edit(r.file('fixture-ordinary'), /^published: .*$/m, `published: "${ict(now - 1000)}"`), 'must equal LAUNCHED_AT'],
-    ['another setting', (r) => r.edit(S, '"preview_urls": true', '"preview_urls": false'), 'only LAUNCHED and LAUNCHED_AT'],
-    ['a comment in the settings', (r) => r.edit(S, '// ', '// Changed. '), 'only LAUNCHED and LAUNCHED_AT'],
-    ['another file', (r) => r.edit('content/front-page.json', '{', '{ '), 'may change only published lines'],
-    ['a new story', (r) => addStory(r.root, { slug: 'extra', published: ict(now) }), 'may change only published lines'],
+    ['a ledger entry', (r) => r.edit(ledgerOf('fixture-ordinary'), 'NRL-0', 'NRL-1'), only],
+    ['a body line', (r) => r.edit(r.file('fixture-ordinary'), 'Nothing here', 'Something here'), only],
+    ['a rank line, which the hash leaves out', (r) => r.edit(r.file('fixture-ordinary'), 'where:', 'rank: 1\nwhere:'), only],
+    ['the withdrawn story', (r) => setPublished(r, 'fixture-withdrawn-early', ict(now)), only],
+    ['a published line, even to LAUNCHED_AT', (r) => setPublished(r, 'fixture-ordinary', ict(now)), only],
+    ['another setting', (r) => r.edit(S, '"preview_urls": true', '"preview_urls": false'), only],
+    ['a comment in the settings', (r) => r.edit(S, '// ', '// Changed. '), only],
+    ['another file', (r) => r.edit('content/front-page.json', '{', '{ '), only],
+    ['a new story', (r) => addStory(r.root, { slug: 'extra', published: ict(now) }), only],
     ['LAUNCHED_AT alone', (r) => r.edit(S, '"LAUNCHED": "1"', '"LAUNCHED": "0"'), 'only together with LAUNCHED'],
     ['LAUNCHED alone', (r) => r.edit(S, /, "LAUNCHED_AT": "[^"]*"/, ''), 'needs LAUNCHED_AT'],
   ];
@@ -46,38 +50,37 @@ test('A30: the launch fails if it changes anything else', () => {
   has(one.check(), 'LAUNCHED changes only together with LAUNCHED_AT');
 });
 
-test('A30: LAUNCHED_AT is never in the future and at most 5 minutes old; it can be stamped again', () => {
+test('A30: LAUNCHED_AT is never in the future and at most 5 minutes old; it can be set again', () => {
   const r = repo(); r.branch('launch'); r.prepare();
   has(r.check(now - 1000), 'in the future');
   has(r.check(now + 5 * MIN + 1000), 'more than 5 minutes old');
   r.prepare(now + 30 * MIN);
   assert.deepEqual(r.check(now + 31 * MIN), []);
-  assert.equal(publishedOf(r, 'fixture-ordinary'), ict(now + 30 * MIN));
+  assert.equal(publishedOf(r, 'fixture-ordinary'), ict(now - 5 * 86400e3));
 });
 
-test('A30: a story merged while the launch waits must be brought in and stamped', () => {
+test('A30: a story merged while the launch waits must be brought in, and keeps its date', () => {
   const r = repo(); r.branch('launch'); r.prepare();
   r.branch('story'); addStory(r.root, { slug: 'late', headline: 'FIXTURE: a story merged while the launch waits', published: ict(now - MIN) }); r.commit(); r.merge('story');
   r.git('checkout', '-q', 'launch');
   has(r.check(), 'behind the main branch');
   assert.throws(() => prepareLaunch({ root: r.root, baseRef: 'main', now }), /behind the main branch/);
   r.git('merge', '-q', '--no-edit', 'main');
-  has(r.check(), 'must equal LAUNCHED_AT');
+  assert.deepEqual(r.check(), []);
   r.prepare(now + MIN);
   assert.deepEqual(r.check(now + MIN), []);
+  assert.equal(publishedOf(r, 'late'), ict(now - MIN));
 });
 
-test('A30: published on a story already on main never changes outside the launch, before or after it', () => {
-  for (const r of [repo(), launched()]) {
-    r.branch('pr'); r.edit(r.file('fixture-ordinary'), /^published: .*$/m, `published: "${ict(now - 7 * MIN)}"`); r.commit();
-    has(r.check(), 'changes only in the launch pull request');
-  }
+test('A30: published on a story already on main never changes, before or after the launch', () => {
+  for (const r of [repo(), launched()])
+    for (const at of [ict(now - 7 * MIN), ict(now)]) { r.git('checkout', '-q', 'main'); r.git('checkout', '-qB', 'pr'); setPublished(r, 'fixture-ordinary', at); r.commit(); has(r.check(), 'never changes'); }
   // Renaming the file does not get round it.
   const r = launched(); r.branch('pr');
   const old = r.file('fixture-ordinary');
   r.git('mv', old, old.replace(/\d{4}-\d{2}-\d{2}/, '2026-01-01'));
-  r.edit(r.file('fixture-ordinary'), /^published: .*$/m, `published: "${ict(now - 7 * MIN)}"`); r.commit();
-  has(r.check(), 'changes only in the launch pull request');
+  setPublished(r, 'fixture-ordinary', ict(now - 7 * MIN)); r.commit();
+  has(r.check(), 'never changes');
 });
 
 test('A30: a revert passes whatever the time, and nothing else may ride with it', () => {
@@ -86,11 +89,17 @@ test('A30: a revert passes whatever the time, and nothing else may ride with it'
   assert.deepEqual(good.check(), []);
   assert.deepEqual(good.check(now + 90 * 86400e3), []);
   good.merge('revert'); good.branch('again'); good.prepare(now + 60 * MIN);
-  assert.deepEqual(good.check(now + 60 * MIN), [], 'a new launch makes the one reset that counts');
+  assert.deepEqual(good.check(now + 60 * MIN), [], 'the site can be launched again');
   const body = revert(); body.edit(body.file('fixture-ordinary'), 'Nothing here', 'Something here'); body.commit();
-  has(body.check(), 'may change only the published line');
-  const kept = revert(); kept.edit(S, '"LAUNCHED": "0"', `"LAUNCHED": "0", "LAUNCHED_AT": "${ict(now)}"`); kept.commit();
-  has(kept.check(), 'changes only in the launch pull request');
+  has(body.check(), 'no story or ledger file');
+  // Leaving LAUNCHED_AT in place is the same change as closing the site, so it counts as that: no new story and no second launch.
+  // With any other time in it, it fails.
+  const keep = (at) => { const r = revert(); r.edit(S, '"LAUNCHED": "0"', `"LAUNCHED": "0", "LAUNCHED_AT": "${at}"`); r.commit(); return r; };
+  has(keep(ict(now - MIN)).check(), 'LAUNCHED_AT changes only together');
+  const kept = keep(ict(now)); assert.deepEqual(kept.check(), []); kept.merge('revert'); kept.branch('next');
+  assert.throws(() => prepareLaunch({ root: kept.root, baseRef: 'main', now }), /already been launched/);
+  addStory(kept.root, { slug: 'new', headline: 'FIXTURE: a new story after a half revert', published: ict(now) }); kept.commit();
+  has(kept.check(), 'while the site is closed again');
 });
 
 test('A30: closed again after opening: no new story; dates stay; corrections go on; reopening is allowed', () => {
@@ -111,11 +120,12 @@ test('A30: closed again after opening: no new story; dates stay; corrections go 
   assert.deepEqual(r.check(), []);
 });
 
-test('A30: after launch the one-hour check on new stories still applies, and launch cannot be prepared twice', () => {
+test('A30: after launch a new story keeps its approval time, and launch cannot be prepared twice', () => {
   const r = launched(); r.branch('story');
-  addStory(r.root, { slug: 'new', headline: 'FIXTURE: a new story after launch', published: ict(now) }); r.commit();
+  addStory(r.root, { slug: 'new', headline: 'FIXTURE: a new story after launch', published: ict(now - 5 * 60 * MIN) }); r.commit();
   assert.deepEqual(r.check(), []);
-  has(r.check(now + 61 * MIN), 'more than one hour old');
+  setPublished(r, 'new', ict(now)); r.commit();
+  has(r.check(), 'must equal decided_at');
   assert.throws(() => prepareLaunch({ root: r.root, baseRef: 'main', now }), /already been launched/);
 });
 

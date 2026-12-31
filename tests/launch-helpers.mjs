@@ -32,8 +32,8 @@ export function repo(stories = beforeLaunchDay(now)) {
       assert.notEqual(next, old, `edit of ${file} changed nothing`); fs.writeFileSync(p, next);
     },
     prepare: (at = now) => { const out = prepareLaunch({ root, baseRef: 'main', now: at }); r.commit(); return out; },
-    // Everything the pull request check runs, at a given time.
-    check: (at = now) => [...checkPublished({ root, baseRef: 'main', now: at }), ...checkLaunch({ root, baseRef: 'main', now: at }), ...runChecks({ root, now: at, ...readBase(root, 'main') })],
+    // Everything the pull request check runs, at a given time, except the reading of GitHub.
+    check: (at = now, notes = []) => [...checkPublished({ root, baseRef: 'main', now: at, notes }), ...checkLaunch({ root, baseRef: 'main', now: at }), ...runChecks({ root, now: at, notes, ...readBase(root, 'main') })],
   };
   git('init', '-qb', 'main'); r.commit();
   return r;
@@ -41,7 +41,14 @@ export function repo(stories = beforeLaunchDay(now)) {
 export const launched = () => { const r = repo(); r.branch('launch'); r.prepare(); r.merge('launch'); return r; };
 export const has = (errs, frag) => assert.ok(errs.some((e) => e.includes(frag)), `expected "${frag}" in:\n${errs.join('\n') || '(no errors)'}`);
 export const publishedOf = (r, slug) => loadStories(r.root).find((s) => s.fm.slug === slug).fm.published;
+export const setPublished = (r, slug, at) => r.edit(r.file(slug), /^published: .*$/m, `published: "${at}"`);
 export const ledgerOf = (slug) => `ledger/en/${slug}.json`;
+// A story stamped at its merge two days after its approval, as v0.10 did.
+export function stampedAtMerge(slug = 'fixture-ordinary', stories) {
+  const r = repo(stories); const approved = publishedOf(r, slug);
+  setPublished(r, slug, ict(Date.parse(approved) + 2 * 86400e3 - 3600e3)); r.commit();
+  return { r, approved };
+}
 // Rewrites a story and adds its next ledger entry.
 export function change(r, slug, kind, edits, over = {}) {
   for (const [a, b] of edits) r.edit(r.file(slug), a, b);

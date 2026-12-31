@@ -12,7 +12,7 @@ const NOW = Date.parse('2026-12-21T12:00:00+07:00');
 const BASE = { published: '2026-12-20T09:30:00+07:00' };
 const T = '2026-12-20T12:00:00+07:00';
 const story = (over = {}, body) => storyFile({ ...BASE, ...over }, body);
-const entry = (text, over) => ledgerEntry(text, { decided_at: '2026-12-20T09:00:00+07:00', ...over });
+const entry = (text, over) => ledgerEntry(text, over); // decided_at of the New entry is published
 const slugOf = (t) => t.match(/^slug: "([^"]*)"/m)[1];
 
 // Puts raw story text and ledger entries in a temporary data root.
@@ -44,7 +44,7 @@ test('A6: altered headline, where, description or body after approval fails', ()
   has(run(root(story({}, 'Changed words.\n'), { ledger })), 'content hash');
 });
 test('published, updated and rank do not change the hash; a body line starting "published:" does', () => {
-  assert.deepEqual(run(root(story({ published: '2026-12-20T10:45:00+07:00', rank: 3 }), { ledger: [entry(story())] })), []);
+  assert.deepEqual(run(root(story({ published: '2026-12-20T10:45:00+07:00', rank: 3 }), { ledger: [entry(story(), { decided_at: '2026-12-20T10:45:00+07:00' })] })), []);
   assert.notEqual(contentHash(story({}, 'published: one\n')), contentHash(story({}, 'published: two\n')));
   assert.notEqual(contentHash(story({}, 'Text\n---\nrank: 1\n')), contentHash(story({}, 'Text\n---\nrank: 2\n')));
 });
