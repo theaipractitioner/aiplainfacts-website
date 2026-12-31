@@ -92,19 +92,26 @@ test('A30: a revert passes whatever the time, and nothing else may ride with it'
   assert.deepEqual(good.check(now + 60 * MIN), [], 'the site can be launched again');
   const body = revert(); body.edit(body.file('fixture-ordinary'), 'Nothing here', 'Something here'); body.commit();
   has(body.check(), 'no story or ledger file');
-  // Leaving LAUNCHED_AT in place is the same change as closing the site, so it counts as that: no new story and no second launch.
-  // With any other time in it, it fails.
+  // LAUNCHED_AT left in place fails, whatever time it holds.
   const keep = (at) => { const r = revert(); r.edit(S, '"LAUNCHED": "0"', `"LAUNCHED": "0", "LAUNCHED_AT": "${at}"`); r.commit(); return r; };
+  has(keep(ict(now)).check(), 'LAUNCHED_AT is left in place');
   has(keep(ict(now - MIN)).check(), 'LAUNCHED_AT changes only together');
-  const kept = keep(ict(now)); assert.deepEqual(kept.check(), []); kept.merge('revert'); kept.branch('next');
-  assert.throws(() => prepareLaunch({ root: kept.root, baseRef: 'main', now }), /already been launched/);
-  addStory(kept.root, { slug: 'new', headline: 'FIXTURE: a new story after a half revert', published: ict(now) }); kept.commit();
-  has(kept.check(), 'while the site is closed again');
+});
+
+test('A30: closing the site has to be declared, and the declaration allows nothing else', () => {
+  const close = (message, extra) => { const r = launched(); r.branch('close'); r.edit(S, '"LAUNCHED": "1"', '"LAUNCHED": "0"'); extra?.(r); r.commit(message); return r; };
+  for (const message of ['Close the site', 'Close-Site: no', 'Not Close-Site: yes']) has(close(message).check(), 'LAUNCHED_AT is left in place');
+  const good = close('Close the site\n\nClose-Site: yes');
+  assert.deepEqual(good.check(), []);
+  good.git('checkout', '-q', '--detach', 'main'); good.git('merge', '-q', '--no-ff', '--no-edit', 'close');
+  assert.deepEqual(good.check(), [], 'also on the merge commit that GitHub checks');
+  has(close('Close-Site: yes', (r) => r.edit(S, /"LAUNCHED_AT": "[^"]*"/, `"LAUNCHED_AT": "${ict(now - MIN)}"`)).check(), 'LAUNCHED_AT changes only together');
+  has(close('Close-Site: yes', (r) => setPublished(r, 'fixture-ordinary', ict(now))).check(), 'never changes');
 });
 
 test('A30: closed again after opening: no new story; dates stay; corrections go on; reopening is allowed', () => {
   const r = launched();
-  r.branch('close'); r.edit(S, '"LAUNCHED": "1"', '"LAUNCHED": "0"'); r.commit();
+  r.branch('close'); r.edit(S, '"LAUNCHED": "1"', '"LAUNCHED": "0"'); r.commit('Close-Site: yes');
   assert.deepEqual(r.check(), []);
   addStory(r.root, { slug: 'new', headline: 'FIXTURE: a new story in the closing change', published: ict(now) }); r.commit();
   has(r.check(), 'while the site is closed again');

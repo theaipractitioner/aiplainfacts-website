@@ -23,7 +23,7 @@ export function repo(stories = beforeLaunchDay(now)) {
   const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd: root, encoding: 'utf8', stdio: 'pipe' }).trim();
   const r = {
     root, git,
-    commit: () => { git('add', '-A'); git('commit', '-qm', 'x', '--allow-empty'); },
+    commit: (message = 'x') => { git('add', '-A'); git('commit', '-qm', message, '--allow-empty'); },
     branch: (name) => git('checkout', '-qb', name, 'main'),
     merge: (name) => { git('checkout', '-q', 'main'); git('merge', '-q', '--no-ff', '--no-edit', name); },
     file: (slug) => path.join('content/stories/en', fs.readdirSync(path.join(root, 'content/stories/en')).find((f) => f.slice(11) === `${slug}.md`)),

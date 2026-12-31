@@ -71,6 +71,9 @@ export function checkLaunch({ root = process.cwd(), baseRef = process.env.AIPF_B
   if (!step) {
     if (was.launchedAt !== is.launchedAt) fail(`${SETTINGS_FILE}: LAUNCHED_AT changes only together with LAUNCHED, in the launch pull request or its revert`);
     else if (was.launched !== is.launched && !is.launchedAt) fail(`${SETTINGS_FILE}: LAUNCHED changes only together with LAUNCHED_AT`);
+    // A revert that leaves LAUNCHED_AT behind looks exactly like closing the site, so closing has to be declared (A30).
+    else if (was.launched === '1' && is.launched === '0' && !/^Close-Site: yes\s*$/m.test(git(root, 'log', '--format=%B', `${base}..HEAD`)))
+      fail(`${SETTINGS_FILE}: LAUNCHED_AT is left in place. A revert of the launch must remove it; to close the site instead, put the line "Close-Site: yes" in the commit message`);
     const opened = onMain.launchedAt || was.launchedAt || is.launchedAt;
     for (const [id, s] of Object.entries(before)) {
       const next = after[id];
