@@ -1,9 +1,10 @@
 # Operating notes
 
-Built from the AI Plain Facts Website specification v0.11 (approved 30 December 2026), which is a list of changes to v0.10 (approved 27 December 2026), Brand Book v1.3 (approved 23 December 2026) and its addition v1.4 (approved 25 December 2026). Where the books differ, v1.4 wins.
+Built from the AI Plain Facts Website specification v0.12 (approved 1 January 2027), a list of changes to v0.11 (approved 30 December 2026) and v0.10 (approved 27 December 2026), Brand Book v1.3 (approved 23 December 2026) and its addition v1.4 (approved 25 December 2026). Where the books differ, v1.4 wins.
 
 ## Where things are
 - `content/stories/<lang>/YYYY-MM-DD-slug.md`: one file per story. `ledger/<lang>/<slug>.json`: its approvals, one entry per approved version.
+- `content/story-images/<lang>/slug.webp` or `.jpg`: the one image of a story, if it has one. See "Story images". The folder does not exist until images start.
 - `content/pages/en/`: fixed page copy. `i18n/en.json`: every other fixed word. `content/front-page.json`: how many stories the front page shows, and Tim's lead for a day.
 - `lead_only.json`: the names, and only the names, of sources marked Lead Only in the editorial records (DB04). See below.
 - `languages.json`: the only list of languages. Only English is switched on.
@@ -15,7 +16,7 @@ Built from the AI Plain Facts Website specification v0.11 (approved 30 December 
 - `npm run test:checks`: tests of the checks, including whole builds from fixture content.
 - `npm run build:fixture`: a preview with marked FIXTURE stories. Never for the live site; an indexable build refuses it.
 - `npm run convert -- <approved.docx> ...`: turns an approved DOCX into a story file and ledger file. A "Standfirst" heading, usually after the Sources list, holds the standfirst as one paragraph; without it the first sentence of the text is used. The DOCX layout is unverified until the first real story.
-- `npm run check:published`: `published` of a new story must equal its approval time. It runs on every push; run it again immediately before the merge. The launch checks run with it.
+- `npm run check:published`: `published` of a new story must equal its approval time. It runs on every push; run it again immediately before the merge. The launch checks and the checks on a changed story image run with it.
 - `npm run launch:prepare`: prepares the launch change. See "The launch" below.
 
 ## Dates
@@ -33,12 +34,50 @@ Version 0.10 stamped a story at its merge. Until its date is repaired, the build
 After launch there is no repair. The build fails any change to `published`.
 
 ## Publisher
-The publisher is The AI Practitioner, and every ledger entry says so. Claude Code does the technical steps on its behalf, in Tim's own session. Tim Parkin approves every story.
+The publisher is The AI Practitioner, and every ledger entry that approves a story, a correction or a withdrawal says so. Claude Code does the technical steps on its behalf, in Tim's own session. Tim Parkin approves every story.
 
 ## Story page
 - `description` is the standfirst, shown under the headline and in the front page's lead card.
 - The "Reported by" line is built from `sources`. Nobody types it.
 - A last section headed exactly "What happens next" is optional. "Why it matters", "Key facts" and "Background" headings fail the build.
+
+## Story images
+**Switched off.** `IMAGES` in `wrangler.jsonc` is `"0"`, and a story file with any image field fails the build. It becomes `"1"` only when Tim says, in Tim's own words, that all three are true: specification v0.12 is signed, the brand book's image section is signed, and the house image set is approved. Then change that one value on a branch, record Tim's words on the pull request, and Tim merges it.
+
+One image for each suitable story, on the story page only, directly under the headline. An image problem never holds a story: it gets a house image.
+
+**Where images come from, in this order**
+
+| `image_category` | Source | `image_credit` |
+|---|---|---|
+| 1 | The company's own press or newsroom image, where its written terms allow editorial use, our resize or crop, and our hosting in a public repository | `Image: [Company]` |
+| 2 | Wikimedia Commons: public domain, CC0 or CC BY only | `Image: [Title](file page), [Author], [licence and version](licence page). Resized.` |
+| 3 | Unsplash or Pexels: generic scenes only | `Illustrative image: [Photographer] / Unsplash` (or `/ Pexels`) |
+| 4 | House topic images, owned by AI Plain Facts | `Illustration: AI Plain Facts` |
+
+In category 2, a cropped image ends `Resized and cropped.` The links are written as Markdown, and brackets inside an address as `%28` and `%29`.
+
+**Never do**
+- Use an image from a news outlet, wire service, photo agency, social media, a screenshot, an image search, or a Lead Only source or page.
+- Use an image whose licence was not saved on the day it was taken, or load one from another site.
+- Present an AI-made image as a photograph.
+- Use anything but a house image for a story about allegations, legal action, deaths or harms.
+- Add or change an image outside the rules below, or set `IMAGES` to `"1"` without Tim's words.
+
+**The five fields**, all present or all absent: `image_file`, `image_alt` (at most 150 characters, no opinion, not beginning "Image of"), `image_credit`, `image_category`, and `image_record` (the Story Images record, such as `IMG-12`; never a Notion link). `content_sha256` leaves them out. The New ledger entry records the file's hash as `image_sha256`.
+
+**The file** is the site source file, never the master: 16:9, 1200 to 1600 px wide, already cropped. This repository is public, so its licence must allow redistribution. `npm run convert` copies it unchanged (`--image`, `--image-alt`, `--image-credit`, `--image-category`, `--image-record`) and prints its hash, to compare with the manifest. Remove any location from the file before it is committed: the build strips the copies it serves, not this file.
+
+**What the build serves:** two WebP copies, 1200 x 675 and 600 x 338, with no metadata, each at most 80 KB. The share image stays the default one, and no sitemap lists images. A withdrawn story's image is not served.
+
+### Changing an image
+An image change is not a correction: `published`, `updated` and the text stay as they are.
+- **Before launch:** a new approved version, as a Correction entry with `"before_launch": true` and the new `image_sha256`. There is no Image entry.
+- **After launch:** add a ledger entry of kind `Image` with `lang`, `slug`, `seq`, `decided_at`, `reason`, `reference`, `image_sha256_before` and `image_sha256_after` (`null` for no image). It is never edited. It needs a new approved version and Tim's words, and `reference` is its Release ID.
+- **Someone questions the rights, after launch:** the same day, replace the image with a house image, or remove it if none suits. `reason` is exactly `rights query` and `reference` is the record of the image taken down. One pull request for one story, changing only the five fields, the image file and the ledger. Tim has already approved this one action; tell Tim the same day, and record that on the pull request. Delete the old file from the folder. It stays in the repository's public history.
+
+## Page weight
+At most 300 KB for each page over the network, with the brand fonts and one story image included. The build counts uncompressed bytes, which is stricter, and prints the weight of the fonts and the heaviest image. `tests/phone.test.mjs` measures the real figure in Chrome, with the phone layout. Chrome must be installed; `CHROME_PATH` can name another copy.
 
 ## Lead Only sources
 A Lead Only source is never listed, credited, quoted or linked. Before converting a story, read the Lead Only checkbox in DB04 Sources (read only, never write) and update `lead_only.json` to match. The converter leaves those sources out, and the build fails if one is named or linked in a story.
@@ -91,4 +130,4 @@ Only after the launch tests have passed and Tim has said, in Tim's own words, th
 4. The time may be at most 5 minutes old when the checks run. If the launch waits, run the script again and commit.
 5. Run `npm run check:published` immediately before the merge. It reads GitHub again for open ledger pull requests; a green check from earlier does not show one opened since. Then merge nothing else until Tweety has recorded the first public load.
 - Launch failed and no visitor could read a story: once Tweety has recorded that, revert the pull request whole: `LAUNCHED` goes back to `"0"` and `LAUNCHED_AT` is removed. The check fails if `LAUNCHED_AT` is left in place. There is no time limit. If any visitor could read a story, never revert it.
-- To close the site later: set only `LAUNCHED` to `"0"`, and put the line `Close-Site: yes` in the commit message. Without that line the check fails, because the change looks the same as a revert that forgot `LAUNCHED_AT`. `LAUNCHED_AT` and every date stay. No new story can be merged while it is closed. To reopen, set only `LAUNCHED` back to `"1"`.
+- To close the site later: set only `LAUNCHED` to `"0"`, and put the line `Close-Site: yes` in the commit message. Without that line the check fails, because the change looks the same as a revert that forgot `LAUNCHED_AT`. The line counts on any commit in the branch, and a squash merge can drop it from main's history, so use a merge commit. `LAUNCHED_AT` and every date stay. No new story can be merged while it is closed. To reopen, set only `LAUNCHED` back to `"1"`.

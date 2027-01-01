@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { checkPublished } from '../scripts/check-published.mjs';
 import { checkLaunch } from '../scripts/check-launch.mjs';
+import { checkImages } from '../scripts/check-images.mjs';
 import { prepareLaunch } from '../scripts/prepare-launch.mjs';
 import { runChecks, readBase } from '../scripts/check-stories.mjs';
 import { contentHash, loadStories } from '../src/lib/stories.mjs';
@@ -17,8 +18,8 @@ export const now = Math.floor(Date.now() / 1000) * 1000;
 export const S = 'wrangler.jsonc';
 
 // A repository whose main branch holds the three stories merged before launch.
-export function repo(stories = beforeLaunchDay(now)) {
-  const root = makeData(fs.mkdtempSync(path.join(os.tmpdir(), 'aipf-launch-')), stories);
+export function repo(stories = beforeLaunchDay(now), options) {
+  const root = makeData(fs.mkdtempSync(path.join(os.tmpdir(), 'aipf-launch-')), stories, options);
   process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
   const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd: root, encoding: 'utf8', stdio: 'pipe' }).trim();
   const r = {
@@ -33,12 +34,12 @@ export function repo(stories = beforeLaunchDay(now)) {
     },
     prepare: (at = now) => { const out = prepareLaunch({ root, baseRef: 'main', now: at }); r.commit(); return out; },
     // Everything the pull request check runs, at a given time, except the reading of GitHub.
-    check: (at = now, notes = []) => [...checkPublished({ root, baseRef: 'main', now: at, notes }), ...checkLaunch({ root, baseRef: 'main', now: at }), ...runChecks({ root, now: at, notes, ...readBase(root, 'main') })],
+    check: (at = now, notes = []) => [...checkPublished({ root, baseRef: 'main', now: at, notes }), ...checkLaunch({ root, baseRef: 'main', now: at }), ...checkImages({ root, baseRef: 'main' }), ...runChecks({ root, now: at, notes, ...readBase(root, 'main') })],
   };
   git('init', '-qb', 'main'); r.commit();
   return r;
 }
-export const launched = () => { const r = repo(); r.branch('launch'); r.prepare(); r.merge('launch'); return r; };
+export const launched = (...a) => { const r = repo(...a); r.branch('launch'); r.prepare(); r.merge('launch'); return r; };
 export const has = (errs, frag) => assert.ok(errs.some((e) => e.includes(frag)), `expected "${frag}" in:\n${errs.join('\n') || '(no errors)'}`);
 export const publishedOf = (r, slug) => loadStories(r.root).find((s) => s.fm.slug === slug).fm.published;
 export const setPublished = (r, slug, at) => r.edit(r.file(slug), /^published: .*$/m, `published: "${at}"`);

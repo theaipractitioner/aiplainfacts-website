@@ -3,13 +3,15 @@
 // base it must equal the decided_at of the story's New ledger entry, added in the same pull request, and
 // must not be more than 5 minutes in the future. Nothing here ever writes a published time.
 // Stories already on the base branch are covered by the launch checks (check-launch.mjs), which run with it,
-// as does the check that no ledger pull request is open at the launch (check-open-ledger.mjs).
+// as do the check that no ledger pull request is open at the launch (check-open-ledger.mjs) and the checks on a
+// changed story image (check-images.mjs).
 //   npm run check:published    run on every push, and again immediately before the merge
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { splitFrontMatter, approvedAt } from '../src/lib/stories.mjs';
 import { checkLaunch } from './check-launch.mjs';
 import { checkOpenLedger } from './check-open-ledger.mjs';
+import { checkImages } from './check-images.mjs';
 
 const git = (root, ...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
 const DAY = 24 * 3600 * 1000;
@@ -40,7 +42,7 @@ export function checkPublished({ root = process.cwd(), baseRef = process.env.AIP
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const notes = [];
-  const errors = [...checkPublished({ notes }), ...checkLaunch(), ...(await checkOpenLedger())];
+  const errors = [...checkPublished({ notes }), ...checkLaunch(), ...checkImages(), ...(await checkOpenLedger())];
   for (const n of notes) console.warn(`note: ${n}`);
   if (errors.length) { console.error(errors.map((e) => `  - ${e}`).join('\n')); process.exit(1); }
   console.log(`published and launch checks passed (${newStories().length} new)`);
