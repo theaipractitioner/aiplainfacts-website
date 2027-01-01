@@ -6,6 +6,7 @@ import { language, languagePaths, strings, localUrl, storyUrl, formatIct, format
 import { publishedStories } from '../../../lib/stories.mjs';
 import { creditNames } from '../../../lib/sources.mjs';
 import { renderStory } from '../../../lib/pages.mjs';
+import { storyImage, creditParts } from '../../../lib/images.mjs';
 export const getStaticPaths = () =>
   languagePaths().flatMap(({ params, props }) => publishedStories(props.code).map((story) => ({ params: { ...params, slug: story.slug }, props: { ...props, story } })));
 const { code, story: s } = Astro.props;
@@ -16,6 +17,9 @@ const parts = (text) => text.split('{datetime}');
 const credit = t.reported_by.split('{names}');
 const sourceDate = (d) => (d === 'unknown' ? t.date_unknown : /^\d{4}-\d{2}-\d{2}$/.test(d) ? formatDate(t, lang, d) : d);
 
+// Directly under the headline, and never on a withdrawn page (spec v0.12, I6).
+const image = storyImage(code, s);
+
 // A withdrawn page keeps none of the story's words, not even in the description that search and link previews read (spec 5.5).
 const withdrawnOn = s.withdrawn && fill(t.withdrawn_on, { date: formatDate(t, lang, s.withdrawn) });
 const description = s.withdrawn ? `${s.headline}: ${withdrawnOn} ${s.withdrawn_reason}` : s.description;
@@ -25,6 +29,7 @@ const jsonLd = s.withdrawn ? null : {
   '@context': 'https://schema.org',
   '@type': 'NewsArticle',
   headline: s.headline,
+  ...(image ? { image: `${SITE.url}${image.src}` } : {}),
   datePublished: s.published,
   ...(s.updated ? { dateModified: s.updated } : {}),
   author: org,
@@ -47,6 +52,12 @@ const jsonLd = s.withdrawn ? null : {
       </div>
     ) : (
       <>
+        {image && (
+          <figure class="story-image">
+            <img src={image.src} srcset={image.srcset} sizes="(min-width: 760px) 720px, calc(100vw - 40px)" width={image.width} height={image.height} alt={image.alt} fetchpriority="high" />
+            <figcaption class="meta">{creditParts(image.credit).map(({ text, href }) => (href ? <a href={href}>{text}</a> : text))}</figcaption>
+          </figure>
+        )}
         <p class="standfirst">{s.description}</p>
         <p class="credit">{credit[0]}<span class="names">{creditNames(t, s.sources)}</span>{credit[1]}</p>
         <p class="meta">{parts(t.published)[0]}<time datetime={s.published}>{when(s.published)}</time>{parts(t.published)[1]}</p>

@@ -7,12 +7,14 @@ import { SITE, INDEXABLE } from '../src/lib/site.mjs';
 import { loadStories, loadLedger, loadFrontPage, publishedStories, strayStoryFiles, frontPage, ictDay, approvedAt, awaitsRepair, ISO_ICT } from '../src/lib/stories.mjs';
 import { DEFAULT_LANG, dataRoot, loadLanguages, strings } from '../src/lib/i18n.mjs';
 import { headings } from '../src/lib/pages.mjs';
-import { SETTINGS_FILE, launchSettings, latestEntry, neverPublic } from '../src/lib/launch.mjs';
+import { SETTINGS_FILE, launchSettings, imagesSetting, latestEntry, neverPublic } from '../src/lib/launch.mjs';
+import { IMAGE_FOLDER, RIGHTS, imageFields, imageFieldProblems, imageFileProblems, imagesOn, ledgerImage, sha256 } from '../src/lib/images.mjs';
 import { loadLeadOnly, isLeadOnly, leadOnlyInText, leadOnlyInUrl } from '../src/lib/sources.mjs';
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 const RELEASE = /^NRL-\d+$/;
+const IMAGE_RECORD = /^IMG-[1-9]\d*$/;
 const MONTH = '(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)';
 const DATE_IN_HEADLINE = [
   /\b\d{4}-\d{2}-\d{2}\b/,
@@ -110,13 +112,52 @@ function checkFrontPage(root, stories, now, fail, notes) {
 // LAUNCHED "1" needs the time the site opened (spec 7.2).
 function checkLaunchSettings(root, fail) {
   let s;
-  try { s = launchSettings(fs.readFileSync(path.join(root, SETTINGS_FILE), 'utf8')); } catch { return fail(SETTINGS_FILE, 'missing or unreadable'); }
+  let images;
+  try {
+    const text = fs.readFileSync(path.join(root, SETTINGS_FILE), 'utf8');
+    s = launchSettings(text);
+    images = imagesSetting(text);
+  } catch { return fail(SETTINGS_FILE, 'missing or unreadable'); }
+  if (!['0', '1'].includes(images)) fail(SETTINGS_FILE, 'IMAGES must be "0" or "1"');
   if (!['0', '1'].includes(s.launched)) fail(SETTINGS_FILE, 'LAUNCHED must be "0" or "1"');
   if (s.launchedAt !== undefined && badDate(s.launchedAt)) fail(SETTINGS_FILE, `LAUNCHED_AT must be ISO 8601 with ${SITE.utcOffset}`);
   if (s.launched === '1' && s.launchedAt === undefined) fail(SETTINGS_FILE, 'LAUNCHED "1" needs LAUNCHED_AT');
 }
 
+// The image file of every story, and nothing else in its folder: the repository is public (spec v0.12, I7).
+function checkImageFolder(root, stories, fail) {
+  const data = dataRoot(root);
+  const used = new Set(stories.map((s) => s.fm?.image_file).filter(Boolean));
+  const dir = path.join(data, IMAGE_FOLDER);
+  if (!fs.existsSync(dir)) return;
+  for (const e of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    const file = path.relative(data, path.join(e.parentPath, e.name));
+    if (e.isFile() && !['.gitkeep', '.DS_Store'].includes(e.name) && !used.has(file)) fail(file, 'is not the image of any story');
+  }
+}
+
+// The image fields of one story, and its file against the ledger (spec v0.12, I5, I10).
+function checkStoryImage(root, st, entries, on, fail) {
+  const given = imageFields(st.fm);
+  if (given.length && !on) fail(`story images are switched off (IMAGES is "0" in ${SETTINGS_FILE}), so ${given[0]} must be absent`);
+  const problems = imageFieldProblems(st.fm, st.folder);
+  problems.forEach(fail);
+  if (problems.length || !Array.isArray(entries)) return;
+  const file = given.length ? path.join(dataRoot(root), st.fm.image_file) : null;
+  if (file && !fs.existsSync(file)) return fail(`the image file is missing (${st.fm.image_file})`);
+  const have = file ? sha256(fs.readFileSync(file)) : null;
+  if (have !== ledgerImage(entries)) fail(`the image file (${have ?? 'none'}) is not the one in the ledger (${ledgerImage(entries) ?? 'none'})`);
+}
+
 const RETIRED = '; its story was withdrawn, so the slug is retired for ever';
+// An Image entry: a change of image after launch. null means no image (spec v0.12, I10, I11).
+function checkImageEntry(e, was, now, fail) {
+  for (const k of ['image_sha256_before', 'image_sha256_after']) if (!(k in e) || (e[k] !== null && !HEX64.test(e[k]))) fail(`${k} must be a SHA-256 in hex, or null for no image`);
+  for (const k of ['release_id', 'image_sha256', 'publisher', ...HASHES]) if (k in e) fail(`${k} does not belong on an Image entry`);
+  if ((e.image_sha256_before ?? null) !== was) fail('image_sha256_before must be the image the story had');
+  if (Date.parse(e.decided_at) > now + CLOCK) fail('decided_at is in the future');
+  if (e.reason === RIGHTS ? !IMAGE_RECORD.test(e.reference) : !RELEASE.test(e.reference)) fail(`reference must be ${e.reason === RIGHTS ? 'the Story Images record, such as IMG-12' : `a DB03 Release ID such as NRL-12 (only the reason "${RIGHTS}" refers to a Story Images record)`}`);
+}
 const launchedAtOf = (root) => { try { return launchSettings(fs.readFileSync(path.join(root, SETTINGS_FILE), 'utf8')).launchedAt; } catch { return undefined; } };
 
 // baseLaunch: { launched, launchedAt } from the base branch, or null when it is not available.
@@ -135,6 +176,8 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
   const opened = launchedAtOf(root);
   const leadOnly = checkLeadOnlyList(root, fail);
   checkLaunchSettings(root, fail);
+  const images = imagesOn(root);
+  checkImageFolder(root, stories, fail);
 
   for (const f of strayStoryFiles(root)) fail(`content/stories/${f}`, 'story files must sit in a language folder, content/stories/<lang>/');
 
@@ -203,7 +246,7 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
         named('a source title', leadOnlyInText(s?.title, leadOnly));
         named('a source address', leadOnlyInUrl(s?.url, leadOnly));
       }
-      for (const k of ['headline', 'description', 'correction']) named(k, leadOnlyInText(f[k], leadOnly));
+      for (const k of ['headline', 'description', 'correction', 'image_alt', 'image_credit']) named(k, leadOnlyInText(f[k], leadOnly));
       named('the body', leadOnlyInText(st.body, leadOnly));
       for (const m of st.body.matchAll(/https?:\/\/[^\s)>\]"']+/g)) named('a link in the body', leadOnlyInUrl(m[0], leadOnly));
     } else for (const n of leadOnlyInText(f.withdrawn_reason, leadOnly)) fail(where, `withdrawn_reason names a Lead Only source: ${n}`);
@@ -212,12 +255,14 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
     const bodyNoCode = st.body.replace(/```[\s\S]*?```/g, '').replace(/`[^`]*`/g, '');
     if (/<\/?[a-zA-Z!][^>]*>/.test(bodyNoCode)) fail(where, 'raw HTML is not allowed in a story body');
     if (/^#\s/m.test(bodyNoCode)) fail(where, 'body must not contain an h1 (the headline is the only h1)');
-    for (const m of bodyNoCode.matchAll(/!\[([^\]]*)\]\(/g)) if (!m[1].trim()) fail(where, 'image without alt text');
+    // The one image of a story is set in its image fields, where its source, credit and size are checked (spec v0.12, I1).
+    if (/!\[[^\]]*\]/.test(bodyNoCode)) fail(where, 'an image in the story body is not allowed; a story image is set in the image fields');
     if (!st.body.trim()) fail(where, 'empty body');
     if (enabled.includes(st.folder)) checkHeadings(st.body, strings(st.folder, root).what_next ?? '', (m) => fail(where, m));
 
     // Ledger agreement (spec 3.3).
     const entries = ledger[`${st.folder}/${f.slug}`];
+    checkStoryImage(root, st, entries, images, (m) => fail(where, m));
     if (!Array.isArray(entries) || !entries.length) { fail(where, `no ledger entry (ledger/${st.folder}/${f.slug}.json)`); continue; }
     const latest = latestEntry(entries);
     if (latest.content_sha256 !== st.hash) fail(where, 'content hash does not match the latest ledger entry');
@@ -248,13 +293,20 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
     if (!stories.some((s) => s.folder === lang && s.fm?.slug === slug)) fail(file, 'names a slug with no story file');
     entries.forEach((e, i) => {
       const w = `${file}[${i}]`;
-      for (const k of ['lang', 'slug', 'seq', 'release_id', 'decided_at', 'publisher', 'kind', ...HASHES]) if (!e?.[k]) fail(w, `missing ${k}`);
+      const needed = e?.kind === 'Image' ? ['decided_at', 'reason', 'reference'] : ['release_id', 'decided_at', 'publisher', ...HASHES];
+      for (const k of ['lang', 'slug', 'seq', 'kind', ...needed]) if (!e?.[k]) fail(w, `missing ${k}`);
       if (e.lang !== lang || e.slug !== slug) fail(w, 'lang and slug must equal the path');
       if (e.seq !== i + 1) fail(w, `seq must run 1, 2, 3 with no gaps (expected ${i + 1})`);
       if ((i === 0) !== (e.kind === 'New')) fail(w, 'the first entry, and only the first, must be New');
       if (e.release_id && !RELEASE.test(e.release_id)) fail(w, 'release_id must look like NRL-12');
       for (const k of HASHES) if (e[k] && !HEX64.test(e[k])) fail(w, `${k} must be a SHA-256 in hex`);
-      if (e.kind && !['New', 'Correction', 'Withdrawal'].includes(e.kind)) fail(w, 'kind must be New, Correction or Withdrawal');
+      if (e.kind && !['New', 'Correction', 'Withdrawal', 'Image'].includes(e.kind)) fail(w, 'kind must be New, Correction, Withdrawal or Image');
+      if (e.kind === 'Image') checkImageEntry(e, ledgerImage(entries.slice(0, i)), now, (m) => fail(w, m));
+      else {
+        for (const k of ['image_sha256_before', 'image_sha256_after', 'reason', 'reference']) if (k in e) fail(w, `${k} is only for an Image entry`);
+        if ('image_sha256' in e && e.kind !== 'New') fail(w, 'image_sha256 is only for the New entry');
+        if ('image_sha256' in e && !HEX64.test(e.image_sha256)) fail(w, 'image_sha256 must be a SHA-256 in hex');
+      }
       if (e.decided_at && badDate(e.decided_at)) fail(w, `decided_at must be ISO 8601 with ${SITE.utcOffset}`);
       if (e.publisher && e.publisher !== SITE.namedPublisher) fail(w, `publisher must be ${SITE.namedPublisher}, the publisher Tim named`);
       if ('before_launch' in e) {
@@ -280,11 +332,15 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
     }
   }
 
-  // Earlier entries must be identical to the base branch.
+  // Earlier entries must be identical to the base branch. One bounded exception (spec v0.12, I10.4): before launch a
+  // different image is neither a correction nor an Image entry, so image_sha256 on the New entry follows the file.
+  // It must still equal the file's own hash (checkStoryImage), so it cannot change unless the image does.
   if (baseLedger) {
+    const closed = baseLaunch && !baseLaunch.launchedAt;
+    const fixed = (e) => { if (!closed || e?.kind !== 'New') return JSON.stringify(e); const { image_sha256, ...rest } = e; return JSON.stringify(rest); };
     for (const [id, base] of Object.entries(baseLedger))
       base.forEach((b, i) => {
-        if (JSON.stringify(ledger[id]?.[i]) !== JSON.stringify(b)) fail(`ledger/${id}.json[${i}]`, 'an earlier ledger entry was changed or removed');
+        if (fixed(ledger[id]?.[i]) !== fixed(b)) fail(`ledger/${id}.json[${i}]`, 'an earlier ledger entry was changed or removed');
       });
   } else if (!baseKnown) fail('ledger', 'base branch ledger could not be read, so earlier entries could not be compared');
 
@@ -295,6 +351,7 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
         entries.slice(baseLedger[id]?.length ?? 0).forEach((e) => {
           const w = `ledger/${id}.json (seq ${e.seq})`;
           if (baseLaunch.launchedAt && 'before_launch' in e) fail(w, 'before_launch cannot be added after launch; make it again as an ordinary correction or withdrawal (5.4, 5.5)');
+          if (!baseLaunch.launchedAt && e.kind === 'Image') fail(w, 'there is no Image entry before launch; a different image comes with a new approved version');
           if (!baseLaunch.launchedAt && ['Correction', 'Withdrawal'].includes(e.kind) && e.before_launch !== true) fail(w, 'a correction or withdrawal made before launch needs before_launch true');
         });
 
@@ -302,6 +359,16 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
 
   // Fixture content never goes on the live site.
   if (process.env.AIPF_DATA_DIR && INDEXABLE) fail('build', 'fixture content used on an indexable build');
+  return errors;
+}
+
+// The size, shape and type of every image file that a story names.
+export async function checkImageFiles(root = process.cwd()) {
+  const errors = [];
+  for (const s of loadStories(root)) {
+    if (!imageFields(s.fm).length || imageFieldProblems(s.fm, s.folder).length) continue;
+    for (const m of await imageFileProblems(path.join(dataRoot(root), s.fm.image_file))) errors.push(`${s.folder}/${s.file}: ${m}`);
+  }
   return errors;
 }
 
@@ -315,7 +382,7 @@ export function scanRepo(root = process.cwd()) {
     console.warn('note: not a git checkout; repository scan skipped (it runs in GitHub Actions)');
     return errors;
   }
-  const skip = /(^package-lock\.json$|\.(png|jpg|jpeg|gif|ico|woff2?)$)/;
+  const skip = /(^package-lock\.json$|\.(png|jpg|jpeg|webp|gif|ico|woff2?)$)/;
   const rules = [
     [/notion\.(so|com|site)\b/i, 'Notion link'],
     [/\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\b.*notion|notion.*\b[0-9a-f]{32}\b/i, 'Notion page ID'],
@@ -362,7 +429,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
   }
   const notes = [];
-  const errors = [...runChecks({ root, ...base, notes }), ...scanRepo(root)];
+  const errors = [...runChecks({ root, ...base, notes }), ...(await checkImageFiles(root)), ...scanRepo(root)];
   for (const n of notes) console.warn(`note: ${n}`);
   if (errors.length) {
     console.error(`\n${errors.length} check(s) failed:\n` + errors.map((e) => `  - ${e}`).join('\n'));

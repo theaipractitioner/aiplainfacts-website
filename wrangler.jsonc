@@ -4,7 +4,9 @@
   // Decides what the public sees before launch. Changed only by the launch pull request (npm run launch:prepare), its revert,
   // or to close and reopen the site later (LAUNCHED alone). See docs/README.md.
   "main": "./worker/index.js",
-  "vars": { "LAUNCHED": "0" },
+  // IMAGES stays "0" until Tim says, in Tim's own words, that story images may start. While it is "0", a story file with an
+  // image field fails the build.
+  "vars": { "LAUNCHED": "0", "IMAGES": "0" },
   "workers_dev": true,
   // On only while the Cloudflare Access rule "Previews only" covers this Worker: older previews show the full site.
   // Before removing that rule, set this to false and deploy.

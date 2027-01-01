@@ -6,12 +6,12 @@ import { execFileSync } from 'node:child_process';
 import { splitFrontMatter, approvedAt } from '../src/lib/stories.mjs';
 import { SETTINGS_FILE, launchSettings, otherSettings } from '../src/lib/launch.mjs';
 
-const git = (root, ...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+export const git = (root, ...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
 const FRESH = 5 * 60 * 1000;
 
 // { "en/slug": { file, raw, fm } } at one commit. Matched by slug, so a renamed file is still the same story.
 // All files are read in one git call, because there will be thousands.
-function storiesAt(root, commit) {
+export function storiesAt(root, commit) {
   const files = git(root, 'ls-tree', '-r', '-z', '--name-only', commit, '--', 'content/stories/').split('\0').filter((f) => f.endsWith('.md'));
   const out = files.length ? execFileSync('git', ['cat-file', '--batch'], { cwd: root, input: files.map((f) => `${commit}:${f}\n`).join(''), maxBuffer: 1 << 30 }) : null;
   let at = 0;
@@ -24,7 +24,7 @@ function storiesAt(root, commit) {
     return [`${file.split('/')[2]}/${fm.slug ?? file}`, { file, raw, fm }];
   }));
 }
-const settingsAt = (root, commit) => git(root, 'show', `${commit}:${SETTINGS_FILE}`);
+export const settingsAt = (root, commit) => git(root, 'show', `${commit}:${SETTINGS_FILE}`);
 
 // The published line inside the front matter, or undefined.
 function publishedLine(raw) {

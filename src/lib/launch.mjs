@@ -11,6 +11,9 @@ export function launchSettings(text) {
   return { launched: vars.LAUNCHED, launchedAt: vars.LAUNCHED_AT };
 }
 
+// Whether story images may be used: "0" until Tim says, in Tim's own words, that they may start (spec v0.12).
+export const imagesSetting = (text) => parse(text).vars?.IMAGES;
+
 // Everything in the file except the two settings, comments included and spacing ignored.
 export function otherSettings(text) {
   const { vars: { LAUNCHED, LAUNCHED_AT, ...vars } = {}, ...rest } = parse(text);
@@ -26,8 +29,9 @@ export function openSettings(text, at) {
   return out;
 }
 
+// The latest entry about the story itself. An Image entry changes no word and no state, so it is passed over (spec v0.12, I10).
+export const latestEntry = (entries) => entries.filter((e) => e?.kind !== 'Image').reduce((a, b) => (b.seq > a.seq ? b : a), entries[0]);
 // A story withdrawn before launch appears nowhere (spec 5.5).
-export const latestEntry = (entries) => entries.reduce((a, b) => (b.seq > a.seq ? b : a));
 export const neverPublic = (entries) => {
   const e = Array.isArray(entries) && entries.length ? latestEntry(entries) : null;
   return e?.kind === 'Withdrawal' && e.before_launch === true;

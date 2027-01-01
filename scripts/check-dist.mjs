@@ -6,6 +6,8 @@ import { loadLanguages, enabledLanguages, strings, prefix, storyUrl } from '../s
 import { allEnabledStories, loadStories, loadLedger } from '../src/lib/stories.mjs';
 import { neverPublic } from '../src/lib/launch.mjs';
 import { creditNames } from '../src/lib/sources.mjs';
+import sharp from 'sharp';
+import { COPY_LIMIT, storyImage, creditParts } from '../src/lib/images.mjs';
 import { loadRecord, sha256 } from './check-brand.mjs';
 
 const dist = path.resolve(process.cwd(), process.env.AIPF_OUT_DIR || 'dist');
@@ -31,6 +33,10 @@ const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const decode = (s) => s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (m, d, x, n) => (d ? String.fromCodePoint(d) : x ? String.fromCodePoint(parseInt(x, 16)) : ENT[n] ?? m));
 const seen = (html) => decode(html.replace(/<[^>]+>/g, ''));
 const classed = (html, c) => [...html.matchAll(new RegExp(`<p class="${c}">([\\s\\S]*?)</p>`, 'g'))].map((m) => m[1]);
+
+// Story images (spec v0.12, I6, I7): the image each live story should show, by page address. Empty while IMAGES is "0".
+const images = new Map(stories.map((s) => [storyUrl(s.code, s.slug), storyImage(s.code, s)]).filter(([, image]) => image));
+const attr = (tag, name) => decode(tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? '');
 
 const titles = new Map();
 const descs = new Map();
@@ -75,6 +81,25 @@ for (const { w, url, html } of pages) {
   if (ticks !== (liveUrls.has(url) ? 1 : 0)) fail(w, ticks ? 'the Checked tick is only for live story pages' : 'a live story page must show the Checked tick once');
   // Tim's decision of 25 December 2026: public wording says "the human editorial team" (book v1.4, A19 and A20).
   if (html.includes('Tim Parkin')) fail(w, 'names Tim Parkin, which no public page does');
+
+  // The story image: once, under the headline, on its own story page and nowhere else.
+  const image = images.get(url);
+  const figures = html.match(/<figure[\s\S]*?<\/figure>/g) ?? [];
+  const inMain = count(html.slice(html.indexOf('<main'), html.indexOf('</main>')), /<(?:img|picture)\b/g);
+  if (figures.length !== (image ? 1 : 0) || inMain !== (image ? 1 : 0)) fail(w, image ? 'the story image must be shown once' : 'shows an image, and only the page of a story with an image may');
+  if (!image && html.includes('/story-images/')) fail(w, 'names a story image that it must not show');
+  for (const k of ['property="og:image"', 'name="twitter:image"']) if (!html.includes(`<meta ${k} content="${SITE.url}${SITE.shareImage}"`)) fail(w, `${k} must be the default share image`);
+  if (image && figures.length === 1) {
+    const img = figures[0].match(/<img[^>]*>/)?.[0] ?? '';
+    for (const [k, v] of [['src', image.src], ['srcset', image.srcset], ['width', String(image.width)], ['height', String(image.height)], ['alt', image.alt], ['fetchpriority', 'high']]) if (attr(img, k) !== v) fail(w, `the story image has the wrong ${k}`);
+    if (/\sloading=/.test(img)) fail(w, 'the story image must not be lazy-loaded');
+    const caption = figures[0].match(/<figcaption[^>]*>([\s\S]*?)<\/figcaption>/)?.[1] ?? '';
+    const parts = creditParts(image.credit);
+    if (seen(caption) !== parts.map((p) => p.text).join('')) fail(w, 'the caption differs from the credit line');
+    if ([...caption.matchAll(/<a [^>]*>/g)].map((m) => attr(m[0], 'href')).join() !== parts.flatMap((p) => p.href ?? []).join()) fail(w, 'the links in the caption differ from the credit line');
+    if (!/<\/h1>\s*<figure[\s\S]*?<\/figure>\s*<p class="standfirst"/.test(html)) fail(w, 'the story image belongs directly under the headline, before the standfirst');
+    if (!html.includes(`"image":"${SITE.url}${image.src}"`)) fail(w, 'the article markup must name the 1200 px copy of the story image');
+  }
 
   // Standfirst and credit line (spec 3.5, 5.8; book v1.4, A14 and A15).
   const story = stories.find((s) => !s.withdrawn && storyUrl(s.code, s.slug) === url);
@@ -160,13 +185,29 @@ for (const f of cssFiles) {
   if (/@import/.test(css)) fail(rel(f), '@import is not allowed');
   for (const m of css.matchAll(/url\(\s*["']?([^"')]+)/g)) if (!m[1].startsWith('/_astro/')) fail(rel(f), `url() outside /_astro/: ${m[1].slice(0, 80)}`);
 }
+if (images.size && !cssFiles.some((f) => /\.story-image img\{[^}]*aspect-ratio:\s*16\s*\/\s*9/.test(fs.readFileSync(f, 'utf8')))) fail('styles', 'the story image needs aspect-ratio 16 / 9');
+
+// The copies served: two for each live story with an image, WebP, 16:9, at most 80 KB, and holding no metadata.
+const copies = new Map([...images.values()].flatMap((i) => i.copies.map((c) => [c.url, c])));
+for (const u of copies.keys()) if (!exists(u)) fail(u, 'the copy of a story image is missing');
+for (const f of files.filter((x) => rel(x).startsWith('/story-images/'))) {
+  const want = copies.get(rel(f));
+  if (!want) { fail(rel(f), 'is not the image of a live story'); continue; }
+  const bytes = fs.statSync(f).size;
+  if (bytes > COPY_LIMIT) fail(rel(f), `weighs ${(bytes / 1024).toFixed(1)} KB, above ${COPY_LIMIT / 1024} KB`);
+  const m = await sharp(f).metadata().catch(() => ({}));
+  if (m.format !== 'webp' || m.width !== want.width || m.height !== want.height) fail(rel(f), `must be WebP, ${want.width} x ${want.height}`);
+  for (const k of ['exif', 'xmp', 'iptc', 'icc']) if (m[k]) fail(rel(f), `holds ${k.toUpperCase()} metadata`);
+}
+
 const built = new Set(files.map((f) => sha256(f)));
 const notServed = new Set(['src/fonts/LICENSE.txt', 'src/assets/tick.svg']);
 for (const { file, sha256: want } of loadRecord().files) if (!notServed.has(file) && !built.has(want)) fail(file, 'the built site does not serve this file with its approved bytes');
 const tick = fs.readFileSync(path.join(process.cwd(), 'src/assets/tick.svg'), 'utf8').trim();
 for (const url of liveUrls) if (!page(url)?.html.includes(tick)) fail(url, 'the tick differs from icons/tick.svg');
 
-// Weight per page type, uncompressed: page, styles, the three fonts every page loads, both wordmarks.
+// Weight per page type, uncompressed: page, styles, the three fonts every page loads, both wordmarks, and the larger
+// copy of the story image. What goes over the network is smaller, because text is compressed there.
 const size = (f) => fs.statSync(f).size;
 const sum = (list) => list.reduce((n, f) => n + size(f), 0);
 const fonts = files.filter((f) => /Latin1\.[^/]*woff2$/.test(f));
@@ -174,12 +215,17 @@ if (fonts.length !== 3) fail('fonts', `expected three Latin1 font files, found $
 const shared = sum(fonts) + sum(cssFiles) + sum(files.filter((f) => /brand\/logo\/|favicon\.svg$/.test(f)));
 const type = (u) => (/\/stories\//.test(u) ? 'story' : /\/archive\/\d/.test(u) ? 'day' : u);
 const heaviest = new Map();
+let heaviestImage = 0;
 for (const p of pages) {
-  const kb = Buffer.byteLength(p.html) + shared;
-  if (kb > (heaviest.get(type(p.url)) ?? 0)) heaviest.set(type(p.url), kb);
+  const image = images.get(p.url);
+  const picture = image ? Math.max(...image.copies.map((c) => (exists(c.url) ? size(path.join(dist, c.url)) : 0))) : 0;
+  heaviestImage = Math.max(heaviestImage, picture);
+  const kb = Buffer.byteLength(p.html) + shared + picture;
+  const kind = image ? 'story with image' : type(p.url);
+  if (kb > (heaviest.get(kind) ?? 0)) heaviest.set(kind, kb);
   if (kb > PAGE_WEIGHT_LIMIT) fail(p.w, `weighs ${Math.round(kb / 1024)} KB, above 300 KB`);
 }
-console.log(`page weight, uncompressed (fonts ${Math.round(sum(fonts) / 1024)} KB included): ` + [...heaviest].map(([k, v]) => `${k} ${Math.round(v / 1024)} KB`).join(', '));
+console.log(`page weight, uncompressed (fonts ${(sum(fonts) / 1024).toFixed(1)} KB included; heaviest image copy ${heaviestImage ? `${(heaviestImage / 1024).toFixed(1)} KB` : 'none'}): ` + [...heaviest].map(([k, v]) => `${k} ${Math.round(v / 1024)} KB`).join(', '));
 console.log(`output files: ${files.length} of ${FILE_LIMIT}`);
 if (files.length > FILE_LIMIT) fail('dist', `more than ${FILE_LIMIT} files`);
 else if (files.length > FILE_LIMIT * 0.7) console.warn(`WARNING: output is above 70% of the plan's file limit (${FILE_LIMIT}). Tell Tim (spec 7.7).`);

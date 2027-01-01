@@ -5,6 +5,7 @@ import YAML from 'yaml';
 import { dataRoot, enabledLanguages } from './i18n.mjs';
 import { publisherNames } from './sources.mjs';
 import { neverPublic } from './launch.mjs';
+import { IMAGE_FIELDS } from './images.mjs';
 
 export const ISO_ICT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+07:00$/;
 
@@ -14,15 +15,18 @@ export function splitFrontMatter(raw) {
   return { fm: YAML.parse(m[1], { schema: 'core' }) ?? {}, body: m[2] };
 }
 
-// SHA-256 of the whole story file with only the published, updated and rank lines of the
-// front matter left out (spec 3.3). A body line that starts "published:" still counts.
+// SHA-256 of the whole story file with only the published, updated, rank and five image lines of the
+// front matter left out (spec 3.3; v0.12, I10). The image has its own hash in the ledger. A body line that starts "published:" still counts.
 export function contentHash(raw) {
+  return crypto.createHash('sha256').update(withoutLines(raw, ['published', 'updated', 'rank', ...IMAGE_FIELDS])).digest('hex');
+}
+// The file without the front matter lines that start with one of these field names.
+export function withoutLines(raw, fields) {
   let fences = 0;
-  const kept = raw.split('\n').filter((l) => {
+  return raw.split('\n').filter((l) => {
     if (fences < 2 && /^---\r?$/.test(l)) fences += 1;
-    return !(fences === 1 && /^(published|updated|rank):/.test(l));
-  });
-  return crypto.createHash('sha256').update(kept.join('\n')).digest('hex');
+    return !(fences === 1 && fields.some((k) => l.startsWith(`${k}:`)));
+  }).join('\n');
 }
 
 const subfolders = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort() : []);
