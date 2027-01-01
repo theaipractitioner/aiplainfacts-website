@@ -72,7 +72,7 @@ In category 2, a cropped image ends `Resized and cropped.` The links are written
 
 ### Changing an image
 An image change is not a correction: `published`, `updated` and the text stay as they are.
-- **Before launch:** a new approved version, as a Correction entry with `"before_launch": true` and the new `image_sha256`. There is no Image entry.
+- **Before launch:** a new approved version and an ordinary pull request. It changes the image fields, the file, and `image_sha256` on the New entry, which must equal the file's hash. It is not a correction, and there is no Image entry. This is the only change ever made to an earlier ledger entry. Record the new Release ID on the pull request, because the ledger does not hold it.
 - **After launch:** add a ledger entry of kind `Image` with `lang`, `slug`, `seq`, `decided_at`, `reason`, `reference`, `image_sha256_before` and `image_sha256_after` (`null` for no image). It is never edited. It needs a new approved version and Tim's words, and `reference` is its Release ID.
 - **Someone questions the rights, after launch:** the same day, replace the image with a house image, or remove it if none suits. `reason` is exactly `rights query` and `reference` is the record of the image taken down. One pull request for one story, changing only the five fields, the image file and the ledger. Tim has already approved this one action; tell Tim the same day, and record that on the pull request. Delete the old file from the folder. It stays in the repository's public history.
 
@@ -112,7 +112,7 @@ Planning default: five batches a day, up to 155 live builds a month, or 310 with
 
 ## Corrections and withdrawals before launch
 Nobody has been able to read the story, so the public sees only the corrected text, or nothing. Tim still approves each one.
-- Add a new ledger entry, kind Correction or Withdrawal, with `"before_launch": true`. Never edit an earlier entry. The build fails without it before launch, and with it after launch.
+- Add a new ledger entry, kind Correction or Withdrawal, with `"before_launch": true`. Never edit an earlier entry (the one exception is an image; see "Changing an image"). The build fails without it before launch, and with it after launch.
 - Correction: change the story text only. Leave out `updated` and `correction`.
 - Withdrawal: add `withdrawn` and `withdrawn_reason`. The story is left out of every page, list and sitemap, and its address gives the not-found page. The file and its slug stay. No later ledger entry may follow it.
 - One still open when the launch merges fails, and is made again as an ordinary correction or withdrawal.

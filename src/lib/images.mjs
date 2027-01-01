@@ -110,12 +110,12 @@ export function storyImage(code, story, root) {
   return { file, copies, src: copies[0].url, srcset: copies.map((c) => `${c.url} ${c.width}w`).join(', '), ...COPIES[0], alt: story.image_alt, credit: story.image_credit };
 }
 
-// The image a story's ledger says it has: a SHA-256, or null for none (spec I10). New approves it, and so does a correction
-// made before launch, which approves a whole new version. After launch it changes only through an Image entry.
+// The image a story's ledger says it has: a SHA-256, or null for none (spec I10). The New entry records it, and after
+// launch only an Image entry changes it.
 export function ledgerImage(entries) {
   let now = null;
   for (const e of entries ?? []) {
-    if (e?.kind === 'New' || (e?.kind === 'Correction' && e.before_launch === true)) now = e.image_sha256 ?? null;
+    if (e?.kind === 'New') now = e.image_sha256 ?? null;
     if (e?.kind === 'Image') now = e.image_sha256_after ?? null;
   }
   return now;

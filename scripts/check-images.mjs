@@ -1,6 +1,7 @@
 // How a story image may change on a pull request (spec v0.12, I10 and I11; test A45). Run by npm run check:published.
-// Before launch a different image comes with a new approved version, so there is no Image entry. After launch every image
-// change has its own Image entry. A rights removal changes the five image fields, the image file and the ledger only,
+// Before launch a different image is a new approved version in an ordinary pull request: no correction and no Image entry,
+// only image_sha256 on the New entry (check-stories.mjs). It is named in a note, so that the approval is looked for.
+// After launch every image change has its own Image entry. A rights removal changes the five image fields, the image file and the ledger only,
 // and may only bring in a house image, or no image where no house image suits the story.
 // Who approved a change, and whether Tim was told the same day, is on the pull request; no code can check that.
 import { storiesAt, settingsAt, git } from './check-launch.mjs';
@@ -24,7 +25,7 @@ function rightsProblems({ id, old, next, entry, added, changed }) {
   return out;
 }
 
-export function checkImages({ root = process.cwd(), baseRef = process.env.AIPF_BASE_REF || 'origin/main' } = {}) {
+export function checkImages({ root = process.cwd(), baseRef = process.env.AIPF_BASE_REF || 'origin/main', notes = [] } = {}) {
   const errors = [];
   const tip = git(root, 'rev-parse', `${baseRef}^{commit}`).trim();
   const base = git(root, 'merge-base', 'HEAD', tip).trim();
@@ -46,7 +47,7 @@ export function checkImages({ root = process.cwd(), baseRef = process.env.AIPF_B
       continue;
     }
     if (!opened) {
-      if (!added.some((e) => e.kind === 'Correction')) errors.push(`${next.file}: before launch a different image needs a new approved version, with its own Correction entry`);
+      notes.push(`${next.file}: its image or image fields change before launch; the new approved version (Release ID) must be recorded on the pull request`);
       continue;
     }
     if (images.length !== 1) { errors.push(`${next.file}: after launch an image change needs one Image ledger entry`); continue; }

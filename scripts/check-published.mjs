@@ -42,7 +42,7 @@ export function checkPublished({ root = process.cwd(), baseRef = process.env.AIP
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const notes = [];
-  const errors = [...checkPublished({ notes }), ...checkLaunch(), ...checkImages(), ...(await checkOpenLedger())];
+  const errors = [...checkPublished({ notes }), ...checkLaunch(), ...checkImages({ notes }), ...(await checkOpenLedger())];
   for (const n of notes) console.warn(`note: ${n}`);
   if (errors.length) { console.error(errors.map((e) => `  - ${e}`).join('\n')); process.exit(1); }
   console.log(`published and launch checks passed (${newStories().length} new)`);

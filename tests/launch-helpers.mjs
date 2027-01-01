@@ -34,7 +34,7 @@ export function repo(stories = beforeLaunchDay(now), options) {
     },
     prepare: (at = now) => { const out = prepareLaunch({ root, baseRef: 'main', now: at }); r.commit(); return out; },
     // Everything the pull request check runs, at a given time, except the reading of GitHub.
-    check: (at = now, notes = []) => [...checkPublished({ root, baseRef: 'main', now: at, notes }), ...checkLaunch({ root, baseRef: 'main', now: at }), ...checkImages({ root, baseRef: 'main' }), ...runChecks({ root, now: at, notes, ...readBase(root, 'main') })],
+    check: (at = now, notes = []) => [...checkPublished({ root, baseRef: 'main', now: at, notes }), ...checkLaunch({ root, baseRef: 'main', now: at }), ...checkImages({ root, baseRef: 'main', notes }), ...runChecks({ root, now: at, notes, ...readBase(root, 'main') })],
   };
   git('init', '-qb', 'main'); r.commit();
   return r;
@@ -56,6 +56,7 @@ export function change(r, slug, kind, edits, over = {}) {
   const p = path.join(r.root, ledgerOf(slug));
   const entries = JSON.parse(fs.readFileSync(p, 'utf8'));
   const raw = fs.readFileSync(path.join(r.root, r.file(slug)), 'utf8');
-  entries.push({ ...entries[0], seq: entries.length + 1, kind, content_sha256: contentHash(raw), decided_at: ict(now - MIN), ...over });
+  const { image_sha256, ...first } = entries[0]; // the image's hash stays on the New entry
+  entries.push({ ...first, seq: entries.length + 1, kind, content_sha256: contentHash(raw), decided_at: ict(now - MIN), ...over });
   fs.writeFileSync(p, JSON.stringify(entries, null, 2));
 }

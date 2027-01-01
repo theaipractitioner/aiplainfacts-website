@@ -304,7 +304,7 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
       if (e.kind === 'Image') checkImageEntry(e, ledgerImage(entries.slice(0, i)), now, (m) => fail(w, m));
       else {
         for (const k of ['image_sha256_before', 'image_sha256_after', 'reason', 'reference']) if (k in e) fail(w, `${k} is only for an Image entry`);
-        if ('image_sha256' in e && !(e.kind === 'New' || e.before_launch === true && e.kind === 'Correction')) fail(w, 'image_sha256 is only for a New entry, or a correction made before launch');
+        if ('image_sha256' in e && e.kind !== 'New') fail(w, 'image_sha256 is only for the New entry');
         if ('image_sha256' in e && !HEX64.test(e.image_sha256)) fail(w, 'image_sha256 must be a SHA-256 in hex');
       }
       if (e.decided_at && badDate(e.decided_at)) fail(w, `decided_at must be ISO 8601 with ${SITE.utcOffset}`);
@@ -332,11 +332,15 @@ export function runChecks({ root = process.cwd(), now = Date.now(), baseLedger =
     }
   }
 
-  // Earlier entries must be identical to the base branch.
+  // Earlier entries must be identical to the base branch. One bounded exception (spec v0.12, I10.4): before launch a
+  // different image is neither a correction nor an Image entry, so image_sha256 on the New entry follows the file.
+  // It must still equal the file's own hash (checkStoryImage), so it cannot change unless the image does.
   if (baseLedger) {
+    const closed = baseLaunch && !baseLaunch.launchedAt;
+    const fixed = (e) => { if (!closed || e?.kind !== 'New') return JSON.stringify(e); const { image_sha256, ...rest } = e; return JSON.stringify(rest); };
     for (const [id, base] of Object.entries(baseLedger))
       base.forEach((b, i) => {
-        if (JSON.stringify(ledger[id]?.[i]) !== JSON.stringify(b)) fail(`ledger/${id}.json[${i}]`, 'an earlier ledger entry was changed or removed');
+        if (fixed(ledger[id]?.[i]) !== fixed(b)) fail(`ledger/${id}.json[${i}]`, 'an earlier ledger entry was changed or removed');
       });
   } else if (!baseKnown) fail('ledger', 'base branch ledger could not be read, so earlier entries could not be compared');
 

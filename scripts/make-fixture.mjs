@@ -73,9 +73,8 @@ export function addStory(dir, over = {}) {
   }
   const text = storyFile(fm, body);
   const e = ledgerEntry(text);
-  const picture = image && { image_sha256: sha256(image.data) };
-  const entries = [{ ...e, ...picture }];
-  if (beforeLaunch) entries.push({ ...e, seq: 2, kind: beforeLaunch, before_launch: true, decided_at: fm.withdrawn ?? e.decided_at, ...(beforeLaunch === 'Correction' && picture) });
+  const entries = [{ ...e, ...(image && { image_sha256: sha256(image.data) }) }];
+  if (beforeLaunch) entries.push({ ...e, seq: 2, kind: beforeLaunch, before_launch: true, decided_at: fm.withdrawn ?? e.decided_at });
   if (fm.updated) entries.push({ ...e, seq: entries.length + 1, kind: 'Correction' });
   if (fm.withdrawn && beforeLaunch !== 'Withdrawal') entries.push({ ...e, seq: entries.length + 1, kind: 'Withdrawal' });
   fs.mkdirSync(path.join(dir, 'content/stories', e.lang), { recursive: true });

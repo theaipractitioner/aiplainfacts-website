@@ -101,22 +101,49 @@ test('A45: an Image entry is never edited or removed later', () => {
 test('I10: an Image entry leaves corrections and withdrawals working', () => {
   const r = open(); swap(r, house); entry(r, photo, house); r.commit(); r.merge('pr');
   r.branch('correct');
-  change(r, SLUG, 'Correction', [['Nothing here', 'Something here'], ['where:', `updated: "${ict(now)}"\ncorrection: "Fixed."\nwhere:`]], { image_sha256: undefined }); r.commit();
+  change(r, SLUG, 'Correction', [['Nothing here', 'Something here'], ['where:', `updated: "${ict(now)}"\ncorrection: "Fixed."\nwhere:`]]); r.commit();
   assert.deepEqual(r.check(), []);
   r.branch('gone');
-  change(r, SLUG, 'Withdrawal', [['where:', `withdrawn: "${ict(now)}"\nwithdrawn_reason: "Test."\nwhere:`]], { image_sha256: undefined }); r.commit();
+  change(r, SLUG, 'Withdrawal', [['where:', `withdrawn: "${ict(now)}"\nwithdrawn_reason: "Test."\nwhere:`]]); r.commit();
   assert.deepEqual(r.check(), []);
 });
-test('I10: before launch a different image comes with a new approved version, and there is no Image entry', () => {
-  const closed = () => { const r = repo(stories, { images: true }); r.branch('pr'); return r; };
-  const r = closed(); swap(r, house); change(r, SLUG, 'Correction', [], { before_launch: true, image_sha256: sha256(house) }); r.commit();
-  assert.deepEqual(r.check(), []);
-  const silent = closed(); silent.edit(silent.file(SLUG), 'A plain grey test rectangle', 'Other words'); silent.commit();
-  has(silent.check(), 'needs a new approved version');
-  const early = closed(); swap(early, house); entry(early, photo, house); early.commit();
-  has(early.check(), 'there is no Image entry before launch');
+const closed = () => { const r = repo(stories, { images: true }); r.branch('pr'); return r; };
+// Before launch only image_sha256 on the New entry follows the image.
+const record = (r, data) => { const [first, ...rest] = ledger(r); const { image_sha256, ...kept } = first; save(r, [data ? { ...kept, image_sha256: sha256(data) } : kept, ...rest]); };
+
+test('I10.4: before launch a different image changes only the fields, the file and image_sha256 on the New entry', () => {
+  for (const data of [house, null]) {
+    const r = closed(); const hash = hashOf(r); swap(r, data); record(r, data); r.commit();
+    const notes = [];
+    assert.deepEqual(r.check(now, notes), []);
+    has(notes, 'the new approved version');
+    assert.deepEqual(ledger(r).map((e) => e.kind), ['New'], 'no Correction and no Image entry');
+    assert.equal(hashOf(r), hash);
+  }
   const fresh = closed(); addStory(fresh.root, { slug: 'new', headline: 'FIXTURE: a new test story with an image', published: ict(now - MIN), image: fixtureImage(second) }); fresh.commit();
-  assert.deepEqual(fresh.check(), [], 'a new story needs no Image entry');
+  assert.deepEqual(fresh.check(), [], 'a new story');
+  // The text can be corrected before launch too; that entry says nothing about the image.
+  const both = closed(); swap(both, house); record(both, house); change(both, SLUG, 'Correction', [['Nothing here', 'Something here']], { before_launch: true }); both.commit();
+  assert.deepEqual(both.check(), []);
+});
+test('I10: image_sha256 must be the hash of the file itself, not merely a valid SHA-256', () => {
+  const wrong = 'is not the one in the ledger';
+  const other = closed(); record(other, second); other.commit(); has(other.check(), wrong);
+  const stale = closed(); swap(stale, house); stale.commit(); has(stale.check(), wrong);
+  const absent = closed(); record(absent, null); absent.commit(); has(absent.check(), wrong);
+  const extra = closed(); swap(extra, null); extra.commit(); has(extra.check(), wrong);
+  const after = open(); swap(after, house); entry(after, photo, second); after.commit(); has(after.check(), wrong);
+});
+test('I10.4: the exception covers nothing else, and ends at the launch', () => {
+  const changed = 'an earlier ledger entry was changed or removed';
+  const more = closed(); swap(more, house); record(more, house); more.edit(ledgerOf(SLUG), '"NRL-0"', '"NRL-9"'); more.commit(); has(more.check(), changed);
+  const late = open(); swap(late, house); record(late, house); late.commit(); has(late.check(), changed);
+  const early = closed(); swap(early, house); entry(early, photo, house); early.commit(); has(early.check(), 'there is no Image entry before launch');
+  const old = closed(); swap(old, house); change(old, SLUG, 'Correction', [], { before_launch: true, image_sha256: sha256(house) }); old.commit(); has(old.check(), 'image_sha256 is only for the New entry');
+  // Opened before the launch and merged after it: made again as an Image entry.
+  const race = closed(); swap(race, house); record(race, house); race.commit();
+  race.branch('launch'); race.prepare(); race.merge('launch'); race.git('checkout', '-q', 'pr');
+  has(race.check(), changed);
 });
 test('A37: the launch pull request cannot switch images on', () => {
   const r = repo(stories.slice(1)); r.branch('launch'); r.prepare(); r.edit('wrangler.jsonc', '"IMAGES": "0"', '"IMAGES": "1"'); r.commit();
